@@ -1757,6 +1757,57 @@ export class FatalityDirector {
     g.audio.fatal?.('drone');
     this.hud(true);
     L.drawnBy = null;
+    // its shaders built before it starts, behind a loading card (not online: the other phone does not wait)
+    this.prep = null;
+    if (!g.online?.inFight && !NO_WARM) this.prepare();
+  }
+
+  // ------------------------------------------------------------------ getting it ready
+  // As it is pressed: every shader the move will need (what it has put in the scene, the materials it has changed on
+  // both fighters, their accessories) built now, a few at a time, a frame between batches so that the loading card's
+  // bar moves; the match waits meanwhile (main.js: no frames are stepped while prep is on), so the move then runs
+  // smoothly from its first frame. On a phone this took long seconds with the screen black and nothing moving: it
+  // looked hung, and the screen went to sleep. Where the browser builds them in parallel (KHR_parallel_shader_compile),
+  // compileAsync waits for them without holding the page; elsewhere each is linked in its batch (getUniforms), so the
+  // time goes here, with the bar, and not into the move's first frames
+  prepare() {
+    const g = this.g, R = g.renderer;
+    const list = [];
+    for (const r of [...this.made, this.W.ch.group, this.L.ch.group]) r.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) list.push(o); });
+    const job = this.prep = { list, i: 0, t0: performance.now(), frames: 0 };
+    this.loadCard(0);
+    const par = !!R.extensions?.get?.('KHR_parallel_shader_compile');
+    const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
+    (async () => {
+      // (two frames first: the card on the screen before the first batch can hold the page)
+      await frame(); await frame();
+      while (this.prep === job && job.i < list.length) {
+        const t0 = performance.now(), waits = [];
+        while (job.i < list.length && performance.now() - t0 < 30) {
+          const o = list[job.i++];
+          try {
+            if (par) waits.push(R.compileAsync(o, g.camera, g.scene));
+            else {
+              R.compile(o, g.camera, g.scene);
+              for (const mt of Array.isArray(o.material) ? o.material : [o.material]) R.properties.get(mt).currentProgram?.getUniforms?.();
+            }
+          } catch (e) { /* (built when drawn, as before) */ }
+        }
+        if (waits.length) await Promise.all(waits);
+        if (this.prep !== job) return;
+        this.loadCard(job.i / list.length);
+        await frame();
+      }
+      if (this.prep === job) { this.prep = null; this.loadCard(-1); }
+    })();
+  }
+  // the loading card: p the share done (0..1), -1 gone
+  loadCard(p) {
+    const el = $('#fatalLoad');
+    if (!el) return;
+    el.classList.toggle('on', p >= 0);
+    const bar = el.querySelector('.bar i');
+    if (bar && p >= 0) bar.style.transform = `scaleX(${Math.max(0.04, Math.min(1, p)).toFixed(3)})`;
   }
   dispose() {
     if (!this.m) return;
@@ -1765,6 +1816,7 @@ export class FatalityDirector {
     if (this.L) this.L.drawnBy = null;
     this.blood?.dispose();
     this.made = null; this.warmShown = null;
+    this.prep = null; this.loadCard(-1);
     for (const [mesh, mt] of this.spatMeshes || []) { mesh.material.dispose(); mesh.material = mt; }
     g.audio.fatal?.('droneOff', null, { fast: true });
     this.lens.clear();

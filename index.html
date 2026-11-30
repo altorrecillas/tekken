@@ -317,6 +317,25 @@ button { touch-action: manipulation; }
   text-shadow: 0 2px 0 #000, 0 0 14px rgba(0,0,0,.9); opacity: 0; transform: translateY(8px); transition: opacity .35s, transform .35s; }
 #fatalSub.on { opacity: 1; transform: none; }
 #fatalTitle { position: absolute; top: 26%; width: 100%; text-align: center; opacity: 0; pointer-events: none; }
+/* PUÑETALITY: the moment it is prepared, as soon as it is pressed (js/fight/fatality.js prepare). Its animations are all
+   transforms and opacity: they keep moving while the phone is busy building the move's shaders */
+#fatalLoad { position: fixed; inset: 0; z-index: 13; display: flex; flex-direction: column; align-items: center; justify-content: center; pointer-events: none;
+  opacity: 0; transition: opacity .18s; }
+#fatalLoad.on { opacity: 1; transition: opacity .22s .1s; }
+#fatalLoad b { display: block; font-family: 'Bebas'; font-weight: 400; font-size: min(13vw, 130px); line-height: 1; letter-spacing: .03em;
+  background: linear-gradient(180deg, #ff7a62 0%, #e0140a 42%, #7d0201 78%, #3b0000 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  filter: drop-shadow(0 5px 0 #000) drop-shadow(0 0 28px rgba(210,0,0,.6)); }
+#fatalLoad.on b { animation: fatalBeat 1.05s ease-in-out infinite; }
+@keyframes fatalBeat { 0%, 100% { transform: scale(1); } 14% { transform: scale(1.06); } 28% { transform: scale(.99); } 42% { transform: scale(1.035); } 60% { transform: scale(1); } }
+#fatalLoad .sp { width: 42px; height: 42px; margin: 18px 0 10px; border-radius: 50%; border: 5px solid rgba(160,10,6,.28); border-top-color: #ff3b24; border-right-color: #b30c06; }
+#fatalLoad.on .sp { animation: fatalSpin 0.75s linear infinite; }
+#fatalLoad small { font-family: 'Teko'; font-size: 22px; letter-spacing: .32em; color: #ffe2d8; text-shadow: 0 2px 0 #000; padding-left: .32em; }
+#fatalLoad .bar { position: relative; width: min(360px, 62vw); height: 7px; margin-top: 12px; border-radius: 4px; background: rgba(255,255,255,.1); box-shadow: 0 0 0 1px rgba(255,60,30,.35); overflow: hidden; }
+#fatalLoad .bar i { position: absolute; inset: 0; transform-origin: left; transform: scaleX(.04); background: linear-gradient(90deg, #5d0404, #e0140a 70%, #ff7a62); transition: transform .3s ease-out; }
+/* (a gleam running along it all the time: something is happening even between two steps of the bar) */
+#fatalLoad .bar::after { content: ''; position: absolute; top: 0; bottom: 0; left: 0; width: 30%; background: linear-gradient(90deg, transparent, rgba(255,230,210,.55), transparent); transform: translateX(-120%); }
+#fatalLoad.on .bar::after { animation: fatalGleam 1.1s linear infinite; }
+@keyframes fatalGleam { to { transform: translateX(380%); } }
 #fatalTitle.on { opacity: 1; }
 #fatalTitle b { display: inline-block; position: relative; font-family: 'Bebas'; font-weight: 400; font-size: min(18vw, 200px); line-height: 1; letter-spacing: .03em;
   background: linear-gradient(180deg, #ff7a62 0%, #e0140a 42%, #7d0201 78%, #3b0000 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
@@ -793,6 +812,7 @@ button { touch-action: manipulation; }
   #trialPanel { top: 19%; padding: 5px 9px; } #trialPanel .hd { font-size: 12px; } #trialPanel .hd b { font-size: 19px; } #trialPanel li { font-size: 16px; padding: 0 5px; } #trialPanel small { font-size: 10px; } #trialPanel .keys { display: none; }
   #trainMsg { font-size: 18px; }
   .tseg button { font-size: 14px; min-height: 30px; padding: 2px 7px; }
+  #fatalLoad small { font-size: 16px; } #fatalLoad .sp { width: 32px; height: 32px; border-width: 4px; margin: 10px 0 6px; }
   #tutPanel { top: 15%; width: min(560px, 58%); padding: 4px 10px 6px; } #tutPanel .hd { font-size: 12px; } #tutPanel .hd b { font-size: 21px; }
   #tutPanel p { font-size: 12.5px; line-height: 1.25; margin: 2px 0; } #tutPanel p b { font-size: 14px; } #tutPanel .cnt { font-size: 18px; } #tutPanel .dots { margin-top: 3px; } #tutPanel .dots i { width: 7px; height: 7px; }
   #tutPanel .dev { display: none; } #tutPanel .keys { margin-top: 3px; } #tutPanel .skip { font-size: 15px; min-height: 30px; padding: 1px 12px; }
@@ -916,8 +936,8 @@ button { touch-action: manipulation; }
 <link rel="modulepreload" href="js/fx/halves.js">
 <link rel="modulepreload" href="js/materials.js">
 <link rel="modulepreload" href="js/fx/accessories.js">
-<link rel="modulepreload" href="js/fx/gamepad.js">
 <link rel="modulepreload" href="js/fx/blood.js">
+<link rel="modulepreload" href="js/fx/gamepad.js">
 <link rel="modulepreload" href="js/net/netplay.js">
 <link rel="modulepreload" href="js/fx/bicycle.js">
 <link rel="modulepreload" href="js/ui/touch.js">
@@ -972,6 +992,7 @@ button { touch-action: manipulation; }
 <link rel="modulepreload" href="js/fight/throws.js">
 <link rel="modulepreload" href="js/anim/hairsway.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/MaskPass.js">
+<link rel="modulepreload" href="js/engine/wakelock.js">
 <link rel="modulepreload" href="js/fight/replay.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/RenderPass.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/Pass.js">
@@ -1085,6 +1106,7 @@ button { touch-action: manipulation; }
   <div id="winner"></div>
   <div id="fatalSub"></div>
   <div id="fatalTitle"><b>PUÑETALITY<span class="drips"></span></b></div>
+  <div id="fatalLoad" aria-live="polite"><b>PUÑETALITY</b><div class="sp"></div><small>PREPARANDO EL REMATE…</small><div class="bar"><i></i></div></div>
   <div id="trainingInfo"></div>
   <div id="inputHist"></div>
   <div id="trialPanel"></div>

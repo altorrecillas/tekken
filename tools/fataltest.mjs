@@ -40,7 +40,9 @@ const winFight = async (a, bId, winner, human2) => {
   await p.evaluate(([a, bId, human2]) => { const g = window.__game; g.mode = 'versus'; g.startFight(a, bId, { human2 }); }, [a, bId, human2]);
   await waitFor(() => window.__game.state === 'fight' && window.__game.match?.phase === 'intro', null, 120000, 'fight');
   await p.evaluate((w) => { const m = window.__game.match; m.startRound(); m.wins[w] = (m.opts.rounds || 2) - 1; m.endRound(w, 'ko'); }, winner);
-  await waitFor(() => window.__game.match.phase === 'matchEnd', null, 60000, 'win screen');
+  // (the knockout's slow motion and its ragdoll, at the software renderer's one or two frames a second: a minute was
+  // not always enough)
+  await waitFor(() => window.__game.match.phase === 'matchEnd', null, 240000, 'win screen');
 };
 const t0 = Date.now();
 try {
@@ -59,20 +61,35 @@ try {
   const bar1 = await p.evaluate(() => document.querySelector('#fatalBtn .bar i').style.transform);
   check(bar0 !== bar1, `the button is on the win screen with its countdown (${bar0} → ${bar1})`);
   // (a real click; the software renderer takes its time to get round to it)
+  // (watching from the click: the loading card, and the move's frame the whole time it is up)
+  await p.evaluate(() => {
+    const W = (window.__load = { seen: false, maxPt: -1, done: false, ptAfter: null });
+    const tick = () => {
+      const g = window.__game, on = !!document.querySelector('#fatalLoad.on');
+      if (on) { W.seen = true; W.maxPt = Math.max(W.maxPt, g.match?.pt ?? -1); }
+      if (W.seen && !on && !W.done) { W.done = true; W.ptAfter = g.match?.pt; }
+      if (!W.done) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
   await p.click('#fatalBtn', { timeout: 120000, noWaitAfter: true });
   await waitFor(() => window.__game.match.phase === 'fatal', null, 10000, 'the move starting');
   check(true, 'a click on the button starts the move');
   check(await p.evaluate(() => !document.querySelector('#fatalBtn.on')), 'the button goes away');
+  // its shaders made ready behind a loading card, the move waiting for them (js/fight/fatality.js prepare)
+  await waitFor(() => window.__load.done, null, 600000, 'the loading card to go');
+  const ld = await p.evaluate(() => window.__load);
+  check(ld.seen && ld.maxPt <= 12, `a loading card shows as it is prepared, the move held at its start meanwhile (frame ${ld.maxPt} at most)`);
   const F = await p.evaluate(() => { const s = window.__game.match.fighters[0].style.fatal; return { cut: s.cut, title: s.title, len: s.len, hit: s.hit, burst: s.burst, evap: s.evap, land: s.land, ash: s.ash }; });
   const at = async (f, name) => {
-    await waitFor((f) => window.__game.match.pt >= f || window.__game.state === 'results', f, 240000, 'frame ' + f);
-    await p.screenshot({ path: path.join(OUT, `fatal_${WHO}_${name}.png`) });
+    await waitFor((f) => window.__game.match.pt >= f || window.__game.state === 'results', f, 600000, 'frame ' + f);
+    await p.screenshot({ path: path.join(OUT, `fatal_${WHO}_${name}.png`), timeout: 180000 });
   };
   // (read what it is like as soon as the frame comes, before the slow screenshot lets the move run on)
   const atRead = async (f, name, fn) => {
-    await waitFor((f) => window.__game.match.pt >= f || window.__game.state === 'results', f, 240000, 'frame ' + f);
+    await waitFor((f) => window.__game.match.pt >= f || window.__game.state === 'results', f, 600000, 'frame ' + f);
     const v = await p.evaluate(fn);
-    await p.screenshot({ path: path.join(OUT, `fatal_${WHO}_${name}.png`) });
+    await p.screenshot({ path: path.join(OUT, `fatal_${WHO}_${name}.png`), timeout: 180000 });
     return v;
   };
   if (WHO === 'orion') {
@@ -158,7 +175,7 @@ try {
   await waitFor(() => window.__game.state === 'results', null, 240000, 'results');
   check(true, 'the results come after it');
   check(await p.evaluate(() => !!window.__game.progress.d.ach.punetality), 'the achievement ¡PUÑETALITY! is unlocked');
-  await p.screenshot({ path: path.join(OUT, 'fatal_results.png') });
+  await p.screenshot({ path: path.join(OUT, 'fatal_results.png'), timeout: 180000 });
   await p.evaluate(() => { document.querySelector('#overlay').classList.remove('on'); window.__game.backToTitle?.(); });
   await waitFor(() => window.__game.state === 'title', null, 60000, 'title again');
   check(await p.evaluate(() => !window.__game.fatal.m && !document.querySelector('#lensBlood.on') && !window.__game.scene.getObjectByName('spikePit')), 'back at the title, all of it is gone');
@@ -173,7 +190,8 @@ try {
   await waitFor(() => window.__game.match.pt > 60, null, 120000, 'the CPU win screen going on');
   const cpu = await p.evaluate(() => ({ pt: window.__game.match.pt, on: !!document.querySelector('#fatalBtn.on'), humans: window.__game.match.humans }));
   check(!cpu.on, `a CPU winner gets no button (frame ${cpu.pt} of the win screen, people ${JSON.stringify(cpu.humans)})`);
-  await waitFor(() => window.__game.state === 'results', null, 400000, 'results (CPU)');
+  // (the CPU's own PUÑETALITY first: at the software renderer's speed, minutes)
+  await waitFor(() => window.__game.state === 'results', null, 1200000, 'results (CPU)');
 } catch (e) {
   ok = false;
   console.log('  FAIL ' + e.message);

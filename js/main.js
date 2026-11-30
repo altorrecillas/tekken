@@ -20,6 +20,7 @@ import { Audio } from './audio/audio.js';
 import { FightCamera } from './fight/camera.js';
 import { Match, SLOWMO, FATAL_FROM } from './fight/match.js';
 import { FatalityDirector } from './fight/fatality.js';
+import { ScreenAwake } from './engine/wakelock.js';
 import { FPS } from './fight/fighter.js';
 import { KeyboardController, GamepadController, MergedController, KEYMAPS, menuKeysPressed, menuKeys, freeKeys, padHas, keyLabel, START, B1, B2, B3, B4 } from './fight/input.js';
 import { TouchController, loadTouchPrefs, saveTouchPrefs } from './ui/touch.js';
@@ -170,6 +171,8 @@ class Game {
     this.controlsUI = new ControlsUI(this);
     // PUÑETALITY: what is drawn and heard of the finishing move (js/fight/fatality.js), and its button on the win screen
     this.fatal = new FatalityDirector(this);
+    // (the screen kept on while playing: a phone went dark and locked in the middle of a PUÑETALITY)
+    this.awake = new ScreenAwake();
     this.fatalBtn = $('#fatalBtn');
     this.fatalBtn?.addEventListener('click', (e) => { e.stopPropagation(); this.fatalPress(); });
     // (the target over the loser does it too)
@@ -1901,6 +1904,11 @@ class Game {
     const keys = menuKeysPressed();
     const M = menuKeys(keys), A = M.any;
     const pads = this.padMenuState();
+    // the screen kept on: while a fight, its loading, a PUÑETALITY, a play shown again or an ending is on (online too),
+    // and in the menus for a while after the last touch, key or button (js/engine/wakelock.js)
+    if (navigator.getGamepads?.()?.some((g) => g && (g.buttons.some((b) => b.pressed) || g.axes.some((a) => Math.abs(a) > 0.5)))) this.awake.poke();
+    // (?awake=0: off, to compare)
+    if (q.get('awake') !== '0') this.awake.update(['fight', 'loading', 'highlight', 'ending', 'netresults'].includes(this.state) || !!this.online.session || this.fatal.prep != null);
     if (this.controlsUI.open) this.controlsUI.input(keys, M, pads);
     else if (this.state === 'title') { if ((this.titleMenu === 'vs' || this.titleMenu === 'extras' || this.titleMenu === 'chal') && (A.back || pads[0].back)) { this.audio.play('uiback'); this.showTitleMenu('main'); } else this.menuInput(A, pads[0]); }
     else if (this.state === 'ending') { if (keys.size || pads[0].ok || pads[0].back || pads[0].start) this.endingTap(); }
@@ -1973,6 +1981,8 @@ class Game {
         if (koHit && !window.__ready) { this.readyIn = (this.readyIn ?? 8) - 1; if (this.readyIn <= 0) window.__ready = true; }
         if (fastForward) { this.acc = 400 / FPS; maxSteps = 400; }
         if (this.capFrozen) { this.acc = 0; maxSteps = 0; }
+        // (a PUÑETALITY being prepared: it waits for its shaders, behind its loading card; js/fight/fatality.js prepare)
+        if (this.fatal.prep) { this.acc = 0; maxSteps = 0; }
         while (this.acc >= 1 / FPS && steps < maxSteps) {
           if (m.phase === 'showcase') this.showcaseStep(m);
           else { m.step(); if (this.rec && this.rec.m === m) this.rec.afterStep(); }
@@ -2101,7 +2111,10 @@ class Game {
       const c = STAGES[this.stageKey]?.shot || {};
       this.camera.position.set(...(c.pos || [0, 2.3, 7.4])); this.camera.lookAt(...(c.look || [0, 2.0, -6])); this.camera.fov = c.fov || 50; this.camera.updateProjectionMatrix();
     }
-    if (this.post && !q.get('norender')) {
+    // (a PUÑETALITY being prepared: after two black frames nothing is drawn, the screen stays black under its loading
+    // card and the time goes to its shaders; on a phone a frame of the stage behind the black cost tens of ms each)
+    const prepping = this.fatal.prep && this.fatal.prep.frames++ >= 2;
+    if (this.post && !q.get('norender') && !prepping) {
       const u = this.post.u;
       const fl = this.prefs?.flash ?? 1;
       u.hitFlash.value = e.hitFlash * fl; u.radial.value = e.radial * fl; u.desat.value = e.desat; u.letterbox.value = e.letterbox;
