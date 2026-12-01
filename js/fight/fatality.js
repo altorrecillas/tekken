@@ -1758,7 +1758,7 @@ export class FatalityDirector {
     this.hud(true);
     L.drawnBy = null;
     // its shaders built before it starts, behind a loading card (not online: the other phone does not wait)
-    this.prep = null;
+    this.prep = null; this.prepped = false;
     if (!g.online?.inFight && !NO_WARM) this.prepare();
   }
 
@@ -1774,7 +1774,8 @@ export class FatalityDirector {
     const g = this.g, R = g.renderer;
     const list = [];
     for (const r of [...this.made, this.W.ch.group, this.L.ch.group]) r.traverse((o) => { if ((o.isMesh || o.isPoints || o.isLine || o.isSprite) && o.material) list.push(o); });
-    const job = this.prep = { list, i: 0, t0: performance.now(), frames: 0 };
+    const job = this.prep = { list, i: 0, t0: performance.now(), phase: 'compile', drawn: 0 };
+    this.pressAt = null;
     this.loadCard(0);
     const par = !!R.extensions?.get?.('KHR_parallel_shader_compile');
     const frame = () => new Promise((r) => requestAnimationFrame(() => r()));
@@ -1783,6 +1784,11 @@ export class FatalityDirector {
       await frame(); await frame();
       while (this.prep === job && job.i < list.length) {
         const t0 = performance.now(), waits = [];
+        // (for where the scene is really drawn: the post's render target, linear; three keys a program by its output
+        // colour space too, and the screen's sRGB ones built here were never the ones used: the real ones were then
+        // built all the same, in the move's first frames)
+        const prevRT = R.getRenderTarget();
+        R.setRenderTarget(g.post?.composer?.readBuffer || prevRT);
         while (job.i < list.length && performance.now() - t0 < 30) {
           const o = list[job.i++];
           try {
@@ -1793,14 +1799,20 @@ export class FatalityDirector {
             }
           } catch (e) { /* (built when drawn, as before) */ }
         }
+        R.setRenderTarget(prevRT);
         if (waits.length) await Promise.all(waits);
         if (this.prep !== job) return;
-        this.loadCard(job.i / list.length);
+        this.loadCard(0.9 * job.i / list.length);
         await frame();
       }
-      if (this.prep === job) { this.prep = null; this.loadCard(-1); }
+      // (then one frame drawn with all of it in it, behind the card: its textures and buffers go up to the graphics card,
+      // and the shadows' and depth passes' shaders, if any are new, are built; draw ends it and the move goes on)
+      if (this.prep === job) { job.phase = 'warm'; this.loadCard(0.95); }
     })();
   }
+  // the PUÑETALITY button tapped (main.js fatalPress): the card at once, before the move has even started; taken away
+  // if the move does not start after all (the win screen ended in the same instant)
+  pressed() { this.loadCard(0); this.pressAt = performance.now(); }
   // the loading card: p the share done (0..1), -1 gone
   loadCard(p) {
     const el = $('#fatalLoad');
@@ -1816,7 +1828,7 @@ export class FatalityDirector {
     if (this.L) this.L.drawnBy = null;
     this.blood?.dispose();
     this.made = null; this.warmShown = null;
-    this.prep = null; this.loadCard(-1);
+    this.prep = null; this.prepped = false; this.pressAt = null; this.loadCard(-1);
     for (const [mesh, mt] of this.spatMeshes || []) { mesh.material.dispose(); mesh.material = mt; }
     g.audio.fatal?.('droneOff', null, { fast: true });
     this.lens.clear();
@@ -1843,6 +1855,7 @@ export class FatalityDirector {
   // m: the game's match; alpha: between its last two frames; dt: real seconds since the last drawn frame
   update(m, alpha, dt) {
     if (this.m && this.m !== m) this.dispose();
+    if (this.pressAt != null && (!m || m.phase !== 'fatal') && performance.now() - this.pressAt > 1500) { this.pressAt = null; if (!this.m) this.loadCard(-1); }
     if (!this.m) { if (!m || m.phase !== 'fatal') { this.lens.update(dt); return; } this.start(m); }
     // a correction online that went back to before the move: start again when it comes round
     if (m.phase !== 'fatal') { this.dispose(); return; }
@@ -1911,13 +1924,17 @@ export class FatalityDirector {
     // black for a moment as it starts, then the scene fades in
     g.effects.fade = t < 12 ? 1 : Math.max(0, 1 - (t - 12) / 12);
     if (this.warmShown) { for (const [o, vis, cull] of this.warmShown) { o.visible = vis; o.frustumCulled = cull; } this.warmShown = null; }
+    // (prepared: its last frame drawn, the card goes and the move starts)
+    if (this.prep?.phase === 'warm' && this.prep.drawn >= 1) { this.prep = null; this.prepped = true; this.loadCard(-1); }
     D?.draw(this, t, alpha, dt);
     // behind the black: everything the move will show later (hidden until then, or out of the shot) drawn too, for
     // these frames only, so that the graphics card builds its shaders now and not the moment it appears (Alejandro's
     // whirlwind and afterimages: the move stopped dead for a moment two seconds in, as the wind rose; the first bits
     // of bone and brain at a cut; the loser's watch and glasses, never in a shot until the move framed them;
     // tools/fatalprof.mjs counts the shaders built after the black). The fighters too: their accessories and props
-    if (t < 10 && this.made && !NO_WARM) {
+    const warmNow = this.prep ? this.prep.phase === 'warm' : t < 10 && !this.prepped;
+    if (this.prep?.phase === 'warm') this.prep.drawn++;
+    if (warmNow && this.made && !NO_WARM) {
       this.warmShown = [];
       for (const r of [...this.made, this.W.ch.group, this.L.ch.group]) r.traverse((o) => { if (!o.visible || o.frustumCulled) { this.warmShown.push([o, o.visible, o.frustumCulled]); o.visible = true; o.frustumCulled = false; } });
     }

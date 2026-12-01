@@ -360,7 +360,7 @@ class Game {
     // the first frame used to compile them all at once and freeze the page for seconds
     say('Encendiendo los focos…');
     this.resize();
-    try { await this.renderer.compileAsync?.(this.scene, this.camera); } catch (e) { /* compiled on first use */ }
+    try { await this.compileFor(this.scene); } catch (e) { /* compiled on first use */ }
     mark('compile');
     prog(1);
     this.loop();
@@ -570,7 +570,7 @@ class Game {
     this.clearFighters();
     const chars = ids.map(id => this.makeFighterModel(id));
     // (their shaders compiled before they appear: no hitch as they walk into the title)
-    if (entrance) { try { await Promise.all(chars.map((c) => this.renderer.compileAsync?.(c.group, this.camera, this.scene))); } catch (e) { /* on first use */ } }
+    if (entrance) { try { await Promise.all(chars.map((c) => this.compileFor(c.group, this.scene))); } catch (e) { /* on first use */ } }
     chars.forEach(c => this.scene.add(c.group));
     this.match = new Match(this, chars, ids, { rounds: 2 });
     for (const f of this.match.fighters) f.ctrl = null;
@@ -1225,7 +1225,7 @@ class Game {
     if (stale()) { done(true); chars.forEach(c => { this.scene.remove(c.group); c.group.traverse(o => o.geometry?.dispose?.()); }); return; }
     // the shaders built now, behind the card (in parallel where the browser can), not in the fight's first frames
     card.set(0.9, 'PREPARANDO LA IMAGEN…');
-    try { await this.renderer.compileAsync?.(this.scene, this.camera); } catch (e) { /* built on first use */ }
+    try { await this.compileFor(this.scene); } catch (e) { /* built on first use */ }
     card.set(1, '¡LISTO!');
     await done();
     if (stale()) return;
@@ -2111,9 +2111,9 @@ class Game {
       const c = STAGES[this.stageKey]?.shot || {};
       this.camera.position.set(...(c.pos || [0, 2.3, 7.4])); this.camera.lookAt(...(c.look || [0, 2.0, -6])); this.camera.fov = c.fov || 50; this.camera.updateProjectionMatrix();
     }
-    // (a PUÑETALITY being prepared: after two black frames nothing is drawn, the screen stays black under its loading
-    // card and the time goes to its shaders; on a phone a frame of the stage behind the black cost tens of ms each)
-    const prepping = this.fatal.prep && this.fatal.prep.frames++ >= 2;
+    // (a PUÑETALITY being prepared: nothing is drawn, its loading card covers the screen and the time goes to its
+    // shaders; a frame drawn then built them all at once, before the card could be shown)
+    const prepping = this.fatal.prep?.phase === 'compile';
     if (this.post && !q.get('norender') && !prepping) {
       const u = this.post.u;
       const fl = this.prefs?.flash ?? 1;
@@ -2177,6 +2177,15 @@ class Game {
   // the simulation must be the same on both phones, so there the option only hides the button)
   fatalHumans(opts) { const on = this.prefs?.fatal !== false; return [!opts.demo && on, !!opts.human2 && on]; }
   // the button pressed: up and 1 for the winner, through his own controls (an input like any other)
+  // three's compileAsync for where the scene is really drawn: the post's render target (linear output). A program is
+  // keyed by its output colour space too, and compiled for the screen (sRGB) it built variants never used; the real ones
+  // were then built in the first frames drawn (the start of a fight, the first frames of a PUÑETALITY)
+  compileFor(root, targetScene = null) {
+    const R = this.renderer, prev = R.getRenderTarget();
+    if (!R.compileAsync) return Promise.resolve();
+    R.setRenderTarget(this.post?.composer?.readBuffer || prev);
+    try { return R.compileAsync(root, this.camera, targetScene); } finally { R.setRenderTarget(prev); }
+  }
   fatalPress() {
     const m = this.match;
     if (!m || m.phase !== 'matchEnd' || m.endSent) return;
@@ -2184,6 +2193,10 @@ class Game {
     const ctrl = this.online.inFight ? this.online.ctrl : (W.index === 0 ? this.p1ctrl : this.p2keys);
     this.audio.init();
     ctrl?.press?.(1, B1, 4);
+    // (the loading card at once, on the tap itself: before, it came up only after the first frame of the move had been
+    // drawn, and on a phone that frame, building every shader, took seconds of a frozen win screen; not online, where
+    // the move does not wait to be prepared)
+    if (!this.online.inFight) this.fatal.pressed();
   }
 
   showcaseStep(m) {
