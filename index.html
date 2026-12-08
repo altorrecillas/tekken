@@ -620,6 +620,17 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
 .ol-room.qr .ol-qr canvas, .ol-room.qr .ol-cam { width: min(30vh, 190px); }
 .ol-qrstep[hidden] { display: none; }
 .ol-ver { position: absolute; right: 16px; bottom: 6px; font-size: 12px; color: #5c5866; }
+/* VERSUS · 2 JUGADORES: two big buttons (create with a QR / join by reading it), and the room's QR with the game's link */
+.ol-duo { width: min(640px, 100%); text-align: center; }
+.ol-duo .ol-name { text-align: left; margin-top: 12px; }
+.ol-duobtns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 14px 0 10px; }
+.ol-duobtns .ol-btn { min-height: 110px; font-size: 38px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
+.ol-btn small { display: block; font-family: 'Teko'; font-size: 17px; letter-spacing: .2em; opacity: .8; line-height: 1; }
+.ol-room.link .ol-codecol { align-items: center; text-align: center; }
+.ol-room.link .ol-codelbl { margin-bottom: 6px; }
+.ol-linkqr canvas { width: min(46vh, 280px); }
+.ol-codesm { font-family: 'Teko'; font-size: 18px; letter-spacing: .3em; color: #bfb6a4; margin-top: 8px; }
+.ol-codesm b { color: #fff; font-size: 28px; letter-spacing: .15em; font-weight: 600; }
 #ver { position: fixed; left: max(8px, env(safe-area-inset-left)); bottom: max(5px, env(safe-area-inset-bottom)); z-index: 70; font-family: 'Teko'; font-size: 14px; letter-spacing: .12em;
   color: rgba(255,255,255,.42); text-shadow: 0 1px 2px #000; pointer-events: none; }
 #ver.off { display: none; }
@@ -896,6 +907,10 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
   .ol-qrwrap { gap: 12px; margin-top: 4px; } .ol-qrstep { font-size: 12px; gap: 3px; } .ol-qrstep > b { width: 22px; height: 22px; font-size: 16px; }
   .ol-qr canvas, .ol-cam { width: min(46vh, 170px); } .ol-qr { min-width: 100px; min-height: 100px; padding: 4px; }
   .ol-room.qr .ol-qr canvas, .ol-room.qr .ol-cam { width: min(40vh, 160px); } .ol-room.qr .ol-cols { gap: 12px; }
+  .ol-duo .ol-name { margin-top: 6px; } .ol-duobtns { gap: 10px; margin: 8px 0 6px; }
+  .ol-duobtns .ol-btn { min-height: max(64px, 24vh); font-size: 28px; } .ol-btn small { font-size: 13px; }
+  .ol-duo > .ol-btn.ghost { min-height: 46px; }
+  .ol-room.link .ol-qr canvas { width: min(48vh, 190px); } .ol-room.link .ol-codelbl { margin-bottom: 3px; } .ol-codesm { font-size: 13px; margin-top: 4px; } .ol-codesm b { font-size: 20px; }
   #netHud { top: calc(max(4px, env(safe-area-inset-top)) + 38px); font-size: 14px; } #netHud .bars { height: 11px; } #netHud .bars i:nth-child(4) { height: 11px; } #netHud .bars i:nth-child(3) { height: 8px; }
   .hpwrap .pn { font-size: 13px; } .pn i { font-size: 11px; padding: 0 4px; }
   #netMsg { font-size: 14px; top: 26%; }
@@ -1050,8 +1065,9 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
   </div>
   <div class="menu vs" hidden>
     <div class="menuttl">VERSUS</div>
-    <button data-act="versus">2 JUGADORES<span class="cont">MISMA PANTALLA</span></button>
+    <button data-act="duo">2 JUGADORES<span class="cont">CADA UNO CON SU MÓVIL · QR</span></button>
     <button data-act="online">ONLINE<span class="badge">INTERNET</span><span class="cont">CADA UNO EN SU CASA</span></button>
+    <button data-act="versus">MISMA PANTALLA<span class="cont">CON MANDO O TECLADO</span></button>
     <button data-act="back">◀ VOLVER</button>
   </div>
   <div class="menu chal" hidden>

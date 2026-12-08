@@ -266,14 +266,11 @@ class Game {
     this.camCtl.shakeScale = this.prefs.shake;
   }
   saveAudioPrefs() { lsSet('pdb_audio', JSON.stringify(this.audio.vol)); }
-  // VERSUS needs a second controller: hidden on touch-only devices until a gamepad shows up
+  // VERSUS · MISMA PANTALLA needs a second controller: hidden on touch-only devices until a gamepad shows up (two
+  // phones: 2 JUGADORES)
   refreshModeButtons() {
     const vs = document.querySelector('#title .menu button[data-act="versus"]');
-    if (vs) {
-      const off = this.needsPad();
-      vs.classList.toggle('off', off);
-      vs.querySelector('.cont').textContent = off ? 'NECESITA MANDO' : 'MISMA PANTALLA';
-    }
+    if (vs) vs.hidden = this.needsPad();
     this.refreshContinue();
     if (this.state === 'title') this.setupMenu(`#title .menu.${this.titleMenu || 'main'}`, (act) => this.titleAction(act));
   }
@@ -376,6 +373,14 @@ class Game {
         this.startFight(p1, p2, { demo: true, ai: +(q.get('ai') || 3), training: q.get('demo') === 'training', costumes: cos });
       } else {
         this.toTitle();
+        // opened from a room's QR (VERSUS · 2 JUGADORES): straight into that room (the link off the address bar, so
+        // that a reload does not knock again)
+        const join = q.get('unirse');
+        if (join) {
+          const u = new URL(location.href); u.searchParams.delete('unirse');
+          history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+          if (/^\d{4}$/.test(join)) this.online.openLink(join);
+        }
         if (q.get('screen') === 'select') { this.mode = 'arcade'; this.toSelect(); }
         // (captures: the stage select, after a versus pick: ?frames=0&screen=stage[&cur=<n>])
         if (q.get('screen') === 'stage') { this.mode = 'versus'; this.toSelect(); this.sel.i = [1, 4]; this.sel.done = [true, true]; this.toStageSelect(); if (q.get('cur')) this.stageCursor(+q.get('cur'), true); }
@@ -664,7 +669,7 @@ class Game {
     this.audio.init();
     // phones: go fullscreen + landscape on the first tap (needs a user gesture; unsupported on iPhone Safari)
     if (document.body.classList.contains('touchui') && !this.fsAsked && !DEVICE.standalone && fullscreenSupported()) { this.fsAsked = true; goFullscreenLandscape(); }
-    if (act === 'versus' && this.needsPad()) { this.online.toast('Para jugar dos en el mismo aparato hace falta un mando (o un teclado). En dos móviles: ONLINE.', 3200); return; }
+    if (act === 'versus' && this.needsPad()) { this.online.toast('Para jugar dos en el mismo aparato hace falta un mando (o un teclado). En dos móviles: 2 JUGADORES.', 3200); return; }
     if (act === 'arcade' || act === 'versus' || act === 'training' || act === 'tutorial' || act === 'survival' || act === 'timeattack') { this.mode = act; this.toSelect(); }
     else if (act === 'vsmenu') this.showTitleMenu('vs');
     else if (act === 'chalmenu') this.showTitleMenu('chal');
@@ -675,6 +680,7 @@ class Game {
     else if (act === 'endings') this.showEndings();
     else if (act === 'bighead') { if (this.progress.d.bigHeadUnlocked) { this.progress.setBigHead(!this.progress.d.bigHead); this.refreshExtras(); this.setupShowcase(); } else this.online.toast('Se desbloquea al ganar el modo arcade.', 2600); }
     else if (act === 'online') this.online.open();
+    else if (act === 'duo') this.online.openDuo();
     else if (act === 'continue') this.continueArcade();
     else if (act === 'difficulty') { this.difficulty = DIFF_KEYS[(DIFF_KEYS.indexOf(this.difficulty) + 1) % DIFF_KEYS.length]; lsSet('pdb_diff', this.difficulty); this.refreshDifficulty(); }
     else if (act === 'options') this.showOptions();

@@ -59,6 +59,9 @@ export class CloudSignal {
   // (the game's server, not PeerJS) a room in the list of open games on the internet, or off it (null)
   list(info) { this._raw(info ? { type: 'LISTAR', payload: info } : { type: 'NO-LISTAR' }); }
   candidate(dst, candidate, cid) { this._raw({ type: 'CANDIDATE', payload: { candidate, type: 'data', connectionId: cid }, dst }); }
+  // (the game's own, through a CANDIDATE so that the server passes it on) the direct link does not open: both ends
+  // to the relay room of this attempt (relay.js)
+  relay(dst, cid) { this._raw({ type: 'CANDIDATE', payload: { relay: true, type: 'data', connectionId: cid }, dst }); }
   _raw(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
   close() {
     clearInterval(this._hb);

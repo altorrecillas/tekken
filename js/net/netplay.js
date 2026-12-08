@@ -11,6 +11,7 @@
 
 import { CloudSignal, ROOM_PREFIX, CLOUD } from './signal.js';
 import { Link, ICE_ONLINE, refreshIce } from './link.js';
+import { RelayLink } from './relay.js';
 import { packSDP, unpackSDP } from './sdp.js';
 import { lanKey, LanBeacon } from './lan.js';
 import { APP_ID, VERSION, MAX_PLAYERS } from './config.js';
@@ -20,6 +21,12 @@ const params = new URLSearchParams(location.search);
 const sigURL = () => params.get('sig') || undefined; // tests: a local stand-in for the cloud server
 // the same server's TURN relay credentials (https://…/turn next to wss://…/peerjs)
 const turnURL = () => (sigURL() || CLOUD).replace(/^ws/, 'http').replace(/\/peerjs$/, '/turn');
+// the relay room of one connection attempt on the same server (wss://…/rele/<id> next to wss://…/peerjs)
+const relayURL = (id) => `${(sigURL() || CLOUD).replace(/\/peerjs$/, '')}/rele/${encodeURIComponent(id)}`;
+// a direct link not open by then (it takes well under a second on a WiFi, one or two through the internet): both
+// phones go through the game's server instead (the host decides and tells the guest; the guest also goes by itself a
+// little later, or as soon as its own attempt fails, in case the word is lost)
+export const RELAY_AFTER = 5000;
 const rid = () => Math.random().toString(36).slice(2, 12);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -50,15 +57,42 @@ class Peer {
     this.quietTill = 0;      // that phone is busy (building a level): silence expected until it is free
     this.src = null; this.cid = null; // the room server's ids for this attempt
     this.prefs = {};         // host: what that guest told about itself in its hello
-    const L = (this.link = new Link(offerer, ice));
+    this.relayId = null;     // with a room code: the relay room of this attempt (relay.js), if the direct link fails
+    this.relayed = false;
+    this.onrelay = null;     // tells the other end to go to the relay too (through the room's server)
+    this._wire(new Link(offerer, ice));
+  }
+  _wire(L) {
+    const net = this.net;
+    this.link = L;
     L.onopen = () => {
       this.heard = performance.now();
       if (net.role === 'guest') L.send({ t: 'hello', proto: NET_PROTO, version: VERSION, prefs: net.prefs, rejoin: net.token });
+      clearInterval(this._pt);
       this._pt = setInterval(() => this._ping(), 1000);
+      net.log(L.relay ? 'link open through the relay' : 'link open, direct');
     };
-    L.onclose = () => this._down();
+    // (a direct link that never opened, with a relay room to go to: there instead)
+    L.onclose = (was) => { if (!was && this.toRelay('direct link failed')) return; this._down(); };
     L.onmessage = (m) => { this._heard(); net._message(this, m); };
     L.onfast = (buf) => { this._heard(); net._fast(this, buf); };
+  }
+  // the direct link not open: the same messages through the game's server. tell: the other end is told (unless it
+  // was the one asking). false if there is no relay to go to (QR, no internet) or it is too late or too early
+  toRelay(why, tell = true) {
+    if (this.relayed || !this.relayId || this.open || this.link.isOpen || this.gone) return false;
+    this.relayed = true;
+    clearTimeout(this._relayT);
+    this.net.log('to the relay:', why, this.relayId);
+    const old = this.link;
+    old.onclose = null; old.close();
+    this._wire(new RelayLink(relayURL(this.relayId)));
+    if (tell && this.onrelay) this.onrelay();
+    return true;
+  }
+  relayAfter(ms) {
+    clearTimeout(this._relayT);
+    this._relayT = setTimeout(() => this.toRelay(`no direct link after ${ms} ms`), ms);
   }
   // (each channel as soon as it is open: the hello can reach the host before its second
   // channel is even announced, and a welcome held back for that is lost: the phone
@@ -96,7 +130,7 @@ class Peer {
     this.open = false;
     this.net._down(this, was);
   }
-  close() { clearInterval(this._pt); this.link.onclose = null; this.link.close(); this.open = false; }
+  close() { this.gone = true; clearInterval(this._pt); clearTimeout(this._relayT); this.link.onclose = null; this.link.close(); this.open = false; }
 }
 
 export class NetPlay {
@@ -137,6 +171,8 @@ export class NetPlay {
     return Math.max(...o.map((p) => { const s = p.rtts.slice().sort((a, b) => a - b); return s[Math.floor(s.length / 4)]; }));
   }
   get stalled() { return this.peers.some((p) => p.open && p.stalled); }
+  // some link of this game goes through the game's server (no direct link between the phones)
+  get relayed() { return this.peers.some((p) => p.open && p.link.relay); }
   // host: the guests in the game, by player
   get guests() { return this.peers.filter((p) => p.open && p.player != null).sort((a, b) => a.player - b.player); }
   peerOf(player) { return this.peers.find((p) => p.player === player && p.open); }
@@ -209,12 +245,21 @@ export class NetPlay {
       if (old) { this.peers.splice(this.peers.indexOf(old), 1); old.close(); }
       const peer = new Peer(this, false, ICE_ONLINE);
       peer.src = m.src; peer.cid = p.connectionId;
+      if (typeof p.connectionId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(p.connectionId)) {
+        peer.relayId = `${ROOM_PREFIX}${this.code}-${p.connectionId}`;
+        peer.onrelay = () => { if (this.sig) this.sig.relay(m.src, p.connectionId); };
+      }
       this.peers.push(peer);
       peer.link.oncandidate = (c) => { if (this.sig) this.sig.candidate(m.src, c, p.connectionId); };
-      peer.link.answer(p.sdp).then((ans) => { if (this.sig && this.peers.includes(peer)) this.sig.answer(m.src, ans, p.connectionId); }).catch(() => {});
+      peer.link.answer(p.sdp).then((ans) => {
+        if (!this.sig || !this.peers.includes(peer)) return;
+        this.sig.answer(m.src, ans, p.connectionId);
+        peer.relayAfter(RELAY_AFTER);
+      }).catch(() => {});
     } else if (m.type === 'CANDIDATE') {
       const peer = this.peers.find((x) => x.src === m.src && x.cid === p.connectionId);
-      if (peer) peer.link.addCandidate(p.candidate);
+      if (!peer) return;
+      if (p.relay) peer.toRelay('the guest went to the relay', false); else peer.link.addCandidate(p.candidate);
     }
   }
   // host with a room code: announce the room to the phones on the same WiFi until
@@ -272,11 +317,20 @@ export class NetPlay {
     await refreshIce(turnURL());
     const sig = this.sig, dst = ROOM_PREFIX + code, cid = 'dc_' + rid();
     const peer = this._guestPeer(true, ICE_ONLINE);
+    peer.cid = cid; peer.relayId = `${ROOM_PREFIX}${code}-${cid}`;
+    peer.onrelay = () => sig.relay(dst, cid);
     let answered = false;
     peer.link.oncandidate = (c) => sig.candidate(dst, c, cid);
     sig.onmessage = (m) => {
       if (m.src !== dst || !m.payload || m.payload.connectionId !== cid) return;
-      if (m.type === 'ANSWER') { answered = true; peer.link.accept(m.payload.sdp).catch(() => {}); } else if (m.type === 'CANDIDATE') peer.link.addCandidate(m.payload.candidate);
+      if (m.type === 'ANSWER') {
+        if (answered) return;
+        answered = true;
+        peer.link.accept(m.payload.sdp).catch(() => {});
+        peer.relayAfter(RELAY_AFTER + 2000); // (the host's word should come first)
+      } else if (m.type === 'CANDIDATE') {
+        if (m.payload.relay) peer.toRelay('the host went to the relay', false); else peer.link.addCandidate(m.payload.candidate);
+      }
     };
     sig.offer(dst, await peer.link.offer(false), cid, { game: APP_ID, proto: NET_PROTO, version: VERSION, rejoin: this.token || undefined });
     // twelve seconds for the room to answer (no answer: no such game); once it has, time

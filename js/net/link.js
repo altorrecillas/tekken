@@ -4,13 +4,16 @@
 // resent: the game's state 60 times a second and the controls, where only the newest
 // counts).
 
-// with internet: STUN finds the public address and a TURN relay helps when the two
-// networks do not let a direct connection through. refreshIce() swaps these for
+// with internet: STUN finds the public address, and a TURN relay is what connects two
+// phones when the networks do not let a direct connection through: often even two
+// phones on the same WiFi (the browser hides each phone's address on the WiFi behind a
+// random name the other may not resolve, and many routers do not let a connection go
+// out and back in through their public address). refreshIce() swaps these for
 // Cloudflare's STUN and TURN (short-lived credentials from the game's server, /turn)
-// when the server has a TURN key; if not, or with no answer, these stay.
+// when the server has a TURN key; if not, or with no answer, only STUN. (PeerJS's
+// public relay used to be here: it no longer answers, checked 08/12/2026)
 export const ICE_ONLINE = [
-  { urls: 'stun:stun.l.google.com:19302' },
-  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+  { urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] },
 ];
 let iceAt = -Infinity;
 // (the credentials last 4 hours: asked again after one)

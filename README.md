@@ -49,8 +49,9 @@ Es una web estática: vale cualquier hosting con HTTPS (GitHub Pages, Netlify, C
 | Modo | Descripción |
 |---|---|
 | Arcade | Te enfrentas a los otros siete, uno tras otro (la pantalla de carga indica «COMBATE X DE 7»). Al vencerlos a todos eres **Campeón del barrio** y ves el **final** de tu luchador. La CPU se endurece en cada combate; los escenarios van en orden desde el que elijas (o uno al azar en cada combate con ALEATORIO). |
-| Versus → 2 jugadores | Dos jugadores en la misma pantalla, con teclado o mandos (en un móvil o tablet sin mando aparece atenuado: hace falta un mando). Después de elegir luchadores se elige el escenario. |
-| Versus → Online | Dos jugadores, **cada uno en su móvil o en su casa**: por WiFi, por internet con código (o por QR sin internet). Ver [Versus online](#versus-online-dos-móviles). |
+| Versus → 2 jugadores | Dos jugadores juntos, **cada uno con su móvil**: uno crea la partida y le sale un QR; el otro lo escanea (desde el juego o con la cámara normal del móvil) y entra. Sin internet también funciona, con dos QR. Ver [Versus online](#versus-online-dos-móviles). |
+| Versus → Online | Dos jugadores, **cada uno desde su casa**, por internet con el servidor del juego en Cloudflare: partidas abiertas o código. Ver [Versus online](#versus-online-dos-móviles). |
+| Versus → Misma pantalla | Dos jugadores en la misma pantalla, con teclado o mandos. En un móvil o tablet sin mando no aparece. Después de elegir luchadores se elige el escenario. |
 | Desafíos → Supervivencia | Combates seguidos a **un solo asalto** contra rivales al azar (nunca el mismo dos veces seguidas), en un escenario distinto cada vez. **La vida no se recupera:** empiezas cada combate con la que te quedó, más un 20 %. La CPU se endurece combate a combate según la dificultad. Se acaba al perder un combate (o con RENDIRSE); la marca es cuántos has ganado seguidos. |
 | Desafíos → Contrarreloj | Los siete rivales, uno tras otro, a un asalto y con la vida llena, **contra el crono**: debajo del reloj del asalto se ve el tiempo total («⏱ 1:23.45») y tu récord. Solo cuenta el tiempo de pelea (ni las presentaciones, ni las cargas, ni las pantallas de resultados). Perder un combate acaba el intento. |
 | Desafíos → Récords | Las diez mejores marcas de cada desafío, con el luchador, la dificultad y el día. Se guardan en el dispositivo; la marca nueva sale resaltada al acabar. En los desafíos no hay REINICIAR COMBATE en la pausa. |
@@ -144,10 +145,14 @@ Cada jugador pelea desde su propio móvil u ordenador: en la misma WiFi, en el p
 
 **Cómo se juega**
 
+**Juntos (VERSUS → 2 JUGADORES):** uno pulsa **CREAR PARTIDA** y le sale un QR grande (con el código de 4 cifras debajo). El otro pulsa **UNIRSE** y lo enfoca con la cámara, o lo escanea con la cámara normal del móvil: el QR es un enlace al juego (`…/?unirse=1234`) que abre el juego y entra solo en la partida. Si no tiene cámara, **ESCRIBIR CÓDIGO**. Estas partidas no salen en la lista de internet. **Sin internet**, CREAR PARTIDA pasa sola al modo de dos QR: cada móvil enseña un QR que el otro lee con la cámara. La cámara solo funciona con https (la web publicada, no `http://192.168…`). Después, como abajo desde el paso 4.
+
+**Cada uno desde su casa (VERSUS → ONLINE):**
+
 1. En los dos móviles: **VERSUS → ONLINE** en el menú principal. Cada uno escribe su nombre.
 2. Uno pulsa **CREAR PARTIDA** y sale un código de 4 cifras. Al otro, esté en su casa o en la misma WiFi, **la partida le aparece sola** en **PARTIDAS ABIERTAS**, con el nombre de quien la creó; las de su misma WiFi salen primero, marcadas «EN TU WIFI». Si no le sale, pulsa **UNIRSE CON CÓDIGO** y lo escribe.
    - En la sala, **VISIBLE PARA** decide quién la ve: **TODOS** (sale en la lista de internet, lo normal) o **SOLO CON CÓDIGO** (no sale en internet, solo a los de la misma WiFi y a quien tenga el código). Se recuerda para la próxima vez.
-3. **Sin internet:** **CREAR CON QR** en uno y **UNIRSE CON QR** en el otro. Cada móvil enseña un QR que el otro lee con la cámara. La cámara solo funciona con https (la web publicada, no `http://192.168…`).
+3. Si estáis juntos, mejor **VERSUS → 2 JUGADORES** (arriba): con el QR no hay que escribir nada.
 4. El anfitrión elige las **reglas**: rondas para ganar (1, 2 o 3), tiempo (30, 60 o 99 s) y retardo de entrada (automático o de 1 a 4 fotogramas). Después pulsa **¡A LUCHAR!**.
 5. Los dos eligen luchador en la misma pantalla y cada uno ve el cursor del otro en directo. Después, en la pantalla de escenarios, elige el anfitrión y el otro móvil ve su cursor moverse (y la ruleta, si elige ALEATORIO).
 6. Al acabar: marcador de la noche (y el historial contra ese rival), **REVANCHA**, **CAMBIAR LUCHADOR**, **▶ REPETICIÓN** del combate o **SALIR**.
@@ -181,7 +186,7 @@ Es el sistema de los juegos de lucha grandes (GGPO: Street Fighter 6, Tekken 8�
 **Límites**
 
 - El código y la búsqueda en la WiFi usan el **servidor propio del juego en Cloudflare** (el proyecto `servidor-multijugador`; su dirección está en `SERVER`, en `js/net/config.js`) solo para presentar a los dos móviles; después todo va directo de móvil a móvil. Habla el mismo idioma que el servidor de PeerJS que se usaba antes. El mismo servidor guarda la lista de **PARTIDAS ABIERTAS**: cada sala visible le dice su código, su anfitrión y cuántos hay dentro, y deja de salir al empezar el combate, al hacerla privada o al cerrarse. El menú la pide cada 3 segundos mientras está a la vista. Si el servidor falla, el QR sigue funcionando. Para probar con otro servidor: `?sig=ws://<servidor>/peerjs`.
-- Las WiFi con aislamiento de clientes (de invitados, de hoteles) no dejan que los móviles se vean. Con código puede funcionar por un relé TURN (más lento): el de Cloudflare si el servidor tiene una clave TURN configurada; si no, el público de PeerJS. Si no, usad el punto de acceso de uno de los móviles.
+- Si los dos móviles no consiguen conectarse directamente en 5 segundos (dos móviles en una WiFi que esconde sus direcciones y no deja que una conexión salga y vuelva a entrar, una red móvil que no deja entrar nada, una WiFi de invitados o de hotel), el juego pasa solo por el **relé del servidor del juego** (`/rele/<id>`, en `servidor-multijugador`): funciona igual, con algo más de retraso (unos 70 ms de ida y vuelta). El medidor de conexión (tócalo) dice entonces **POR EL SERVIDOR**, y la sala, «por el servidor». Solo con código, no sin internet. El relé público de PeerJS que se usaba antes ya no responde (08/12/2026).
 - **Todavía no se ha probado con móviles de verdad.** Está probado con navegadores en el ordenador (Chromium hace de Android y WebKit de iPhone), con el servidor de códigos de prueba y también con el servidor real de PeerJS (16/10/2026). Antes de dar por buena una versión, echad una partida real con dos móviles: misma WiFi, código, QR sin datos, Android contra iPhone y un móvil que bloquea la pantalla a mitad de combate.
 
 ## Escenarios
@@ -605,7 +610,7 @@ Orión no sale de una foto: lo genera `tools/pipeline/robotgen.py` sobre la mism
     - Créditos y licencias en `assets/voice/fx/CREDITS.txt`.
 - **Online** (`js/net/`, `js/ui/online.js`): netcode rollback propio (`rollback.js`), con estado del combate guardado y restaurado en un búfer plano (`simstate.js`). La conexión WebRTC, el servidor de códigos, la búsqueda en la misma WiFi y los QR vienen de la plantilla de PlantillaWeb (`netplay.js`, `link.js`, `signal.js`, `lan.js`, `sdp.js`, `qr.js`).
   - QR: [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (MIT) para dibujarlos y [jsQR](https://github.com/cozmo/jsQR) (Apache 2.0, licencia en `vendor/qr/LICENSE-jsQR`) para leerlos donde el navegador no tiene `BarcodeDetector`.
-  - Presentación de los móviles (código y WiFi): servidor público gratuito de [PeerJS](https://peerjs.com).
+  - Presentación de los móviles (código y WiFi): el servidor propio del juego en Cloudflare (`servidor-multijugador`), que habla el mismo idioma que [PeerJS](https://peerjs.com).
 - **Móvil y producción** (`js/engine/device.js`, `js/ui/touch.js`):
   - El perfil del dispositivo (móvil, tablet u ordenador; memoria) fija la calidad por defecto, el límite de *pixel ratio* y el tamaño máximo de textura.
   - Carga diferida de personajes con precarga en segundo plano, y mallas comprimidas con gzip que se descomprimen con `DecompressionStream`.
@@ -659,7 +664,7 @@ Son los scripts usados para generar los personajes y probar el juego. Se incluye
     - La desincronización forzada se corrige sola.
     - Con los tirones, el otro móvil no llega a ver el aviso «Esperando a…» y pasa menos de 2,5 s parado cada dos minutos.
   - `netflow.mjs [salida] [chromium|webkit] [wifi|code]`: dos navegadores de principio a fin. Prueba la partida encontrada sola en la «WiFi» (o el código), los nombres, las reglas y la selección sincronizada. Después el combate con rollback y sus comprobaciones de estado, la pausa compartida, un corte de WiFi con vuelta sola y el final. Por último, la repetición (que acaba exactamente igual), la revancha y la salida de un jugador. Con `webkit`, el invitado usa el motor del iPhone.
-  - `netqr.mjs [salida]`: sin internet, por QR, con la cámara falsa de Chromium leyendo el QR del otro móvil. Comprueba también que un QR de otro juego o de otra versión se rechaza, el combate y el aviso al perder la conexión.
+  - `netqr.mjs [salida]`: sin internet, por QR (VERSUS → 2 JUGADORES), con la cámara falsa de Chromium leyendo el QR del otro móvil. Comprueba también que un QR de otro juego o de otra versión se rechaza, el combate y el aviso al perder la conexión.
   - `mocksignal.mjs`: servidor de códigos de prueba (imita al de PeerJS) para que las pruebas no dependan de internet. Las páginas lo usan con `?sig=ws://localhost:PUERTO/peerjs`. Con `?lankey=testnet` todas las páginas están en la misma «WiFi», y `?netdebug=1` saca mensajes `[net]` en la consola.
 - Páginas de laboratorio: `viewer.html` (personajes), `poselab.html` y `animlab.html` (poses y golpes), `fightlab.html` (tiras de fotogramas de combates guionizados sobre suelo cuadriculado), `lineup.html` (proporciones con regla), `stagelab.html` (escenarios), `crowdlab.html` (público) y `postlab.html` (un luchador ante una pared de ventanas con la cadena de posprocesado del juego: oclusión ambiental, profundidad de campo y bloom. Sirve para revisar en segundos, sin arrancar un combate, el pelo contra el fondo desenfocado, los halos alrededor de la silueta, las manos o los accesorios; admite `id`, `dof=0`, `back`, `dist`, `rot`, `fov`, `ty`, `guard=1`, `sway=x,y,z` y los parámetros del posprocesado).
 - Control de calidad de la animación (se ejecutan con `node --import ./register.mjs <herramienta>` desde `tools/`):

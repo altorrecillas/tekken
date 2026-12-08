@@ -55,8 +55,10 @@ try {
   await waitFor(H, () => !!document.querySelector('#title.on'), null, 180000, 'title');
   await H.click('#title .menu button[data-act="vsmenu"]'); await H.click('#title .menu button[data-act="online"]');
   await waitFor(H, () => /Sin internet/.test(document.querySelector('#online [data-k=list]')?.textContent || ''), null, 15000, 'no internet notice');
-  check(true, 'no internet: the WiFi list says so and points to the QR codes');
-  await H.click('#online [data-a=qrhost]');
+  check(true, 'no internet: the list of ONLINE says so and points to 2 JUGADORES');
+  // VERSUS · 2 JUGADORES · CREAR PARTIDA with no server: the two QR codes by themselves
+  await H.click('#online [data-a=back]');
+  await H.click('#title .menu button[data-act="duo"]'); await H.click('#online [data-a=host]');
   await waitFor(H, () => !!document.querySelector('#online .ol-room [data-k=qr]')?.dataset.text, null, 30000, 'host QR');
   const offer = await H.evaluate(() => document.querySelector('#online .ol-room [data-k=qr]').dataset.text);
   const modules = await H.evaluate(() => +document.querySelector('#online .ol-room [data-k=qr] canvas').dataset.modules);
@@ -74,8 +76,8 @@ try {
   watch(G, 'guest');
   await G.goto(URL_);
   await waitFor(G, () => !!document.querySelector('#title.on'), null, 180000, 'guest title');
-  await G.click('#title .menu button[data-act="vsmenu"]'); await G.click('#title .menu button[data-act="online"]');
-  await G.click('#online [data-a=qrjoin]');
+  await G.click('#title .menu button[data-act="vsmenu"]'); await G.click('#title .menu button[data-act="duo"]');
+  await G.click('#online [data-a=scan]');
   // the real one, through the camera
   await waitFor(G, () => !!document.querySelector('#online .ol-joinqr [data-k=mine] [data-k=qr]')?.dataset.text, null, 60000, 'the camera read the QR');
   const answer = await G.evaluate(() => document.querySelector('#online .ol-joinqr [data-k=qr]').dataset.text);
@@ -112,8 +114,8 @@ try {
 
   // with no internet a lost link has no way back: both are told
   await G.evaluate(() => window.__online.net.host.link.pc.close());
-  await waitFor(G, () => window.__online.phase === 'lobby', null, 30000, 'guest out');
-  await waitFor(H, () => window.__online.phase === 'lobby' || window.__online.phase === 'room', null, 30000, 'host out');
+  await waitFor(G, () => window.__online.phase === 'duo', null, 30000, 'guest out');
+  await waitFor(H, () => window.__online.phase === 'duo' || window.__online.phase === 'room', null, 30000, 'host out');
   check(true, 'a lost link with no internet: both told, back to the menu (no way back without a room server)');
 } catch (e) {
   ok = false;
