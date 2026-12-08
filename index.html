@@ -67,6 +67,12 @@ button { touch-action: manipulation; }
 /* (eight entries with CONTINUAR and VERSUS ONLINE: sized so they always fit under the logo) */
 #title .menu { position: relative; left: auto; bottom: auto; transform: none; flex: none; margin: auto 0 8vh; gap: min(6px, .4vh); }
 #title .menu button { font-size: min(34px, 4vh); padding: .12em 40px; }
+/* VERSUS has only three options: big enough to hit with a finger on a phone (at least 48 px tall, the whole row
+   tappable, not just the words) */
+#title .menu.vs { gap: min(10px, 1.6vh); }
+#title .menu.vs button { font-size: min(46px, 6.6vh, 7vw); min-height: max(48px, 9.5vh); min-width: min(560px, 72vw); padding: .1em 48px; }
+#title .menu.vs button.sel, #title .menu.vs button:hover { transform: scale(1.06); }
+body.touchui #title .menu.vs button { background: linear-gradient(90deg, transparent, rgba(255,255,255,.07) 20%, rgba(255,255,255,.07) 80%, transparent); border-radius: 12px; }
 .presskey { position: absolute; bottom: 5%; width: 100%; text-align: center; font-family: 'Teko'; font-size: 20px; letter-spacing: .35em; color: #bbb; animation: blink 1.4s infinite; }
 @keyframes blink { 50% { opacity: .25; } }
 .corner-info { position: absolute; right: 18px; bottom: 14px; font-size: 13px; color: #777; letter-spacing: .05em; text-align: right; }
@@ -1045,7 +1051,7 @@ button { touch-action: manipulation; }
   <div class="menu vs" hidden>
     <div class="menuttl">VERSUS</div>
     <button data-act="versus">2 JUGADORES<span class="cont">MISMA PANTALLA</span></button>
-    <button data-act="online">ONLINE<span class="badge">WIFI</span><span class="cont">DOS MÓVILES</span></button>
+    <button data-act="online">ONLINE<span class="badge">INTERNET</span><span class="cont">CADA UNO EN SU CASA</span></button>
     <button data-act="back">◀ VOLVER</button>
   </div>
   <div class="menu chal" hidden>

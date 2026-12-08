@@ -1,5 +1,6 @@
-// Online versus: two phones on the same WiFi (or on one phone's hotspot), each player on his own. One creates the
-// fight and the other joins it: it shows up by itself in the list of games on this WiFi, or with its 4-digit code,
+// Online versus: two players, each from his own house (or two phones on the same WiFi). One creates the fight and
+// the other joins it: it shows up by itself in the list of open games (on the internet, kept by the game's server,
+// unless the host made it private; and the games on this WiFi), or with its 4-digit code,
 // or with no internet at all through two QR codes (js/net/, from PlantillaWeb's multiplayer template). Both pick
 // their fighter on the same select screen, each seeing the other's cursor; the host picks the stage and the rules
 // (rounds, time, input delay). The fight runs on both phones with rollback netcode (js/net/rollback.js): a
@@ -8,7 +9,7 @@
 // link cut for a moment (the fight waits) or for good (back with the same code), the score of the evening and
 // the rematch.
 import { NetPlay } from '../net/netplay.js';
-import { lanKey, LanFinder } from '../net/lan.js';
+import { lanKey, LanFinder, OnlineFinder } from '../net/lan.js';
 import { qrCanvas, QRScanner } from '../net/qr.js';
 import { VERSION, VERSION_SHOWN } from '../net/config.js';
 import { RollbackSession, FxGate, MAX_PREDICT, unpackIn, NEUTRAL } from '../net/rollback.js';
@@ -40,12 +41,12 @@ function netError(e) {
   if (m.startsWith('version:')) return `El otro móvil tiene la versión ${esc(m.slice(8).split('-')[0])} y este la ${esc(VERSION_SHOWN)}. Recargad la página en los dos (con internet) para tener la misma.`;
   if (m === 'notfound') return 'No encuentro esa partida. Revisa el código y que el otro móvil siga en CREAR PARTIDA.';
   if (m === 'busy' || m === 'full') return 'Esa partida ya tiene dos jugadores.';
-  if (m === 'nolink') return 'No se han podido conectar. ¿Estáis los dos en la misma WiFi?';
+  if (m === 'nolink') return 'No se han podido conectar. Probad otra vez; si sigue fallando, la red de alguno no deja (WiFi de invitados, de hotel…): probad con los datos del móvil.';
   if (m === 'notours') return 'Ese QR no es de una partida de Puños de Barrio.';
   if (m === 'insecure') return 'La cámara solo funciona con https: abrid el juego desde su web publicada.';
   if (m === 'denied') return 'Sin permiso para la cámara: actívalo en los ajustes del navegador y vuelve a probar.';
   if (m === 'nocamera') return 'Este aparato no tiene cámara. Conectad con código o que este móvil sea el que se une.';
-  return 'Sin conexión con el servidor de códigos (¿sin internet?). Usad los QR: no necesitan internet.';
+  return 'Sin conexión con el servidor de partidas (¿sin internet?). Si estáis juntos, usad los QR: no necesitan internet.';
 }
 // input delay for a round trip: the rival's input should arrive before its frame is played, with a little margin
 export function autoDelay(rtt) { return Math.max(1, Math.min(4, Math.ceil((rtt / 2 + 12) / (1000 / FPS)))); }
@@ -58,6 +59,7 @@ export class Online {
     this.net = null;
     this.phase = 'off';      // off | lobby | room | join | wait | select | loading | fight | results
     this.name = cleanName(lsGet('pdb_name'), 'Jugador');
+    this.publicRoom = lsGet('pdb_public') !== '0'; // a room with a code shows in the list of open games
     this.peerName = 'Rival';
     let cfg = {};
     try { cfg = JSON.parse(lsGet('pdb_netcfg') || '{}') || {}; } catch (e) { /* default */ }
@@ -130,20 +132,21 @@ export class Online {
     this.toLobby();
   }
 
-  // the online menu: this phone's name, the games on this WiFi (found by themselves), create or join with a code,
+  // the online menu: this phone's name, the open games (on the internet and on this WiFi, found by themselves),
+  // create or join with a code,
   // or with QR codes when there is no internet
   toLobby() {
     this.phase = 'lobby';
     this.g.state = 'online';
     this.g.showScreen('online');
     this.g.hud.show(false);
-    let finder = null, list = null;
+    let finder = null, inetFinder = null, wifi = null, inet = null; // null: looking; 'off': cannot; or a list
     const el = this.show(`<div class="ol-card ol-lobby">
-      <div class="ol-head"><h2>VERSUS ONLINE</h2><p>Dos móviles en la misma WiFi (o en el punto de acceso de uno de ellos). Uno crea la partida y el otro se une.</p></div>
+      <div class="ol-head"><h2>VERSUS ONLINE</h2><p>Cada uno desde su casa, o los dos en la misma WiFi. Uno crea la partida y el otro se une: le sale en PARTIDAS ABIERTAS o escribe el código.</p></div>
       <div class="ol-cols">
         <div class="ol-col">
           <label class="ol-name"><span>TU NOMBRE</span><input data-k="name" maxlength="14" autocomplete="off" spellcheck="false" value="${esc(this.name)}"></label>
-          <div class="ol-sub">PARTIDAS EN ESTA WIFI</div>
+          <div class="ol-sub">PARTIDAS ABIERTAS</div>
           <div class="ol-found" data-k="list"></div>
         </div>
         <div class="ol-col ol-acts">
@@ -159,21 +162,32 @@ export class Online {
     const saveName = () => { this.name = cleanName(input.value, 'Jugador'); lsSet('pdb_name', this.name); };
     input.addEventListener('change', saveName);
     input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') input.blur(); });
+    // both lists in one: the games on this WiFi first (marked), the host's name from the internet's list
+    const merged = () => {
+      const lists = [wifi, inet].filter(Array.isArray);
+      if (!lists.length) return wifi === null || inet === null ? null : 'off';
+      const byCode = new Map();
+      for (const g of Array.isArray(inet) ? inet : []) byCode.set(g.code, { ...g });
+      for (const g of Array.isArray(wifi) ? wifi : []) byCode.set(g.code, { ...(byCode.get(g.code) || {}), ...g, wifi: true });
+      return [...byCode.values()].sort((a, b) => (b.wifi ? 1 : 0) - (a.wifi ? 1 : 0) || a.code.localeCompare(b.code));
+    };
+    const who = (g) => `${g.name ? `${esc(g.name)} · ` : ''}${g.wifi ? 'EN TU WIFI · ' : ''}`;
     const paint = () => {
       const box = $('[data-k=list]', el);
       if (!box) return;
-      if (list === null) box.innerHTML = '<div class="ol-muted"><i class="ol-spin"></i>Buscando partidas en esta WiFi…</div>';
+      const list = merged();
+      if (list === null) box.innerHTML = '<div class="ol-muted"><i class="ol-spin"></i>Buscando partidas…</div>';
       else if (list === 'off') box.innerHTML = '<div class="ol-muted">Sin internet no se pueden buscar: usad los QR.</div>';
       else if (!list.length) box.innerHTML = '<div class="ol-muted">Ninguna todavía. Cuando alguien pulse CREAR PARTIDA, aparecerá aquí.</div>';
       else {
         box.innerHTML = list.map((g) => (g.v !== VERSION
           ? `<button class="ol-game" disabled><b>${esc(g.code)}</b><span>OTRA VERSIÓN (v${esc(g.v.split('-')[0])})</span></button>`
           : g.n >= g.max ? `<button class="ol-game" disabled><b>${esc(g.code)}</b><span>COMPLETA</span></button>`
-            : `<button class="ol-game go" data-a="found" data-code="${esc(g.code)}"><b>${esc(g.code)}</b><span>UNIRSE · ${g.n}/${g.max}</span></button>`)).join('');
+            : `<button class="ol-game go" data-a="found" data-code="${esc(g.code)}"><b>${esc(g.code)}</b><span>${who(g)}UNIRSE · ${g.n}/${g.max}</span></button>`)).join('');
       }
     };
     paint();
-    const stop = () => { if (finder) finder.stop(); finder = null; };
+    const stop = () => { if (finder) finder.stop(); finder = null; if (inetFinder) inetFinder.stop(); inetFinder = null; };
     this.bind(el, {
       host: () => { saveName(); stop(); this.host('code'); },
       qrhost: () => { saveName(); stop(); this.host('qr'); },
@@ -182,11 +196,13 @@ export class Online {
       found: (b) => { saveName(); stop(); this.joinCode(b.dataset.code); },
       back: () => { stop(); this.close(); this.g.toTitle(); this.g.showTitleMenu('vs'); },
     });
+    inetFinder = new OnlineFinder((l) => { inet = l; if (el.isConnected) paint(); }, () => el.isConnected);
+    inetFinder.start();
     lanKey().then((key) => {
       if (!el.isConnected) return;
-      if (!key) { list = 'off'; paint(); return; }
-      finder = new LanFinder((l) => { list = l; if (el.isConnected) paint(); }, () => el.isConnected);
-      finder.start(key).catch(() => { if (el.isConnected) { list = 'off'; paint(); } });
+      if (!key) { wifi = 'off'; paint(); return; }
+      finder = new LanFinder((l) => { wifi = l; if (el.isConnected) paint(); }, () => el.isConnected);
+      finder.start(key).catch(() => { if (el.isConnected) { wifi = 'off'; paint(); } });
     });
   }
 
@@ -234,6 +250,7 @@ export class Online {
   host(mode) {
     const net = this.newNet('host');
     net.mode = mode;
+    net.public = this.publicRoom;
     this.score = [0, 0];
     this.phase = 'room';
     this.peerName = 'Rival';
@@ -272,6 +289,12 @@ export class Online {
     this.bind(el, {
       go: () => this.toSelect(true),
       back: () => this.leave(),
+      vis: (b) => {
+        this.publicRoom = b.dataset.v === '1';
+        lsSet('pdb_public', this.publicRoom ? '1' : '0');
+        if (this.net) { this.net.public = this.publicRoom; this.net.publish(); }
+        this.refreshRoom();
+      },
       rule: (b) => {
         const k = b.dataset.k, v = b.dataset.v;
         this.cfg[k] = k === 'delay' && v === 'auto' ? 'auto' : +v;
@@ -294,14 +317,17 @@ export class Online {
     if (this.roomMsg) setHTML(msg, esc(this.roomMsg));
     else if (guest) setHTML(msg, `¡<b>${esc(this.peerName)}</b> está dentro! Elige las reglas y pulsa <b>¡A LUCHAR!</b>${this.h2hLine() ? `<br><small>${this.h2hLine()}</small>` : ''}`);
     else if (qr) setHTML(msg, this.camMsg ? esc(this.camMsg) : 'Sin internet: los dos móviles en la misma WiFi o en el punto de acceso de uno de ellos.');
-    else setHTML(msg, net.code ? 'En el otro móvil: <b>VERSUS ONLINE</b>. En esta WiFi le sale la partida sola; si no, que pulse <b>UNIRSE CON CÓDIGO</b> y escriba este.' : 'Preparando la partida…');
+    else setHTML(msg, !net.code ? 'Preparando la partida…' : this.publicRoom
+      ? 'En el otro móvil u ordenador, desde su casa: <b>VERSUS ONLINE</b>. Le sale sola en <b>PARTIDAS ABIERTAS</b>; si no, que pulse <b>UNIRSE CON CÓDIGO</b> y escriba este.'
+      : 'Partida privada: no sale en la lista de internet. En el otro: <b>VERSUS ONLINE · UNIRSE CON CÓDIGO</b> y que escriba este (en tu WiFi le sale sola).');
     const rtt = guest ? Math.round(net.rttLow || 0) : 0;
     setHTML($('[data-k=slots]', el), `
       <div class="ol-slot p1 in"><i>1P</i><b>${esc(this.name)}</b><span>TÚ · ANFITRIÓN</span></div>
       <div class="ol-vs">VS</div>
       <div class="ol-slot p2 ${guest ? 'in' : ''}"><i>2P</i><b>${guest ? esc(this.peerName) : 'ESPERANDO<span class="ol-dots"></span>'}</b><span>${guest ? `<em class="ol-ping ${rtt > 120 ? 'bad' : rtt > 60 ? 'meh' : 'good'}">${rtt} ms</em>` : qr ? 'que escanee el QR' : 'que se una con el código'}</span></div>`);
     const seg = (k, opts) => `<div class="ol-seg"><span>${{ rounds: 'RONDAS PARA GANAR', time: 'TIEMPO', delay: 'RETARDO (FOTOGRAMAS)' }[k]}</span><div>${opts.map(([v, l]) => `<button data-a="rule" data-k="${k}" data-v="${v}" class="${String(this.cfg[k]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
-    setHTML($('[data-k=rules]', el), seg('rounds', ROUNDS) + seg('time', TIMES) + seg('delay', DELAYS) +
+    const vis = qr ? '' : `<div class="ol-seg"><span>VISIBLE PARA</span><div>${[['1', 'TODOS'], ['0', 'SOLO CON CÓDIGO']].map(([v, l]) => `<button data-a="vis" data-v="${v}" class="${(this.publicRoom ? '1' : '0') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
+    setHTML($('[data-k=rules]', el), vis + seg('rounds', ROUNDS) + seg('time', TIMES) + seg('delay', DELAYS) +
       `<p class="ol-note">${this.cfg.delay === 'auto' ? `Retardo automático: ${guest ? `${autoDelay(net.rttLow)} fotograma${autoDelay(net.rttLow) > 1 ? 's' : ''} con este ping` : 'según el ping'}. ` : ''}Menos retardo = respuesta más inmediata; más = menos correcciones si la WiFi va justa.</p>`);
     const go = $('[data-a=go]', el);
     go.disabled = !guest;

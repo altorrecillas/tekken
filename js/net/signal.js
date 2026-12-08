@@ -56,6 +56,8 @@ export class CloudSignal {
   // cid: the connection's id (one per attempt); meta: anything that travels with the offer
   offer(dst, sdp, cid, meta) { this._raw({ type: 'OFFER', payload: { sdp, type: 'data', connectionId: cid, label: cid, reliable: true, serialization: 'json', metadata: meta }, dst }); }
   answer(dst, sdp, cid, meta) { this._raw({ type: 'ANSWER', payload: { sdp, type: 'data', connectionId: cid, ...(meta ? { metadata: meta } : {}) }, dst }); }
+  // (the game's server, not PeerJS) a room in the list of open games on the internet, or off it (null)
+  list(info) { this._raw(info ? { type: 'LISTAR', payload: info } : { type: 'NO-LISTAR' }); }
   candidate(dst, candidate, cid) { this._raw({ type: 'CANDIDATE', payload: { candidate, type: 'data', connectionId: cid }, dst }); }
   _raw(m) { if (this.ws && this.ws.readyState === 1) this.ws.send(JSON.stringify(m)); }
   close() {

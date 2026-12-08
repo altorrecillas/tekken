@@ -6,7 +6,7 @@
 // network ask those ids every few seconds who is there. Needs internet (the QR codes do
 // not); a network whose phones show different addresses simply finds nothing.
 
-import { CloudSignal, ROOM_PREFIX } from './signal.js';
+import { CloudSignal, ROOM_PREFIX, CLOUD } from './signal.js';
 import { APP_ID, VERSION } from './config.js';
 
 export const LAN_SLOTS = 4; // rooms announced at once on one network
@@ -118,4 +118,31 @@ export class LanFinder {
     if (this.onlist) this.onlist(list);
   }
   stop() { this.closed = true; clearInterval(this.t); if (this.sig) this.sig.close(); this.sig = null; }
+}
+
+// Open games on the internet: the list the game's server keeps of the rooms with a code that were not made private
+// (netplay.js publish()), from any house. Asked every few seconds while the screen showing it is up. onlist(list)
+// on changes, with the same shape as LanFinder's plus the host's name; onlist('off') if the server does not answer.
+const gamesURL = () => `${(sigURL() || CLOUD).replace(/^ws/, 'http').replace(/\/peerjs$/, '/peerjs/salas')}?prefijo=${encodeURIComponent(ROOM_PREFIX)}`;
+export class OnlineFinder {
+  constructor(onlist, alive = () => true) { this.onlist = onlist; this.alive = alive; }
+  start() { this._ask(); this.t = setInterval(() => this._ask(), 3000); }
+  async _ask() {
+    if (this.closed) return;
+    if (!this.alive()) { this.stop(); return; }
+    let list;
+    try {
+      const r = await fetch(gamesURL(), { cache: 'no-store' });
+      const j = await r.json();
+      list = (Array.isArray(j && j.salas) ? j.salas : []).filter((g) => /^\d{4}$/.test(String(g.code)))
+        .map((g) => ({ code: String(g.code), n: g.n | 0, max: g.max | 0, v: String(g.v || ''), name: String(g.nombre || '').slice(0, 14) }))
+        .sort((a, b) => a.code.localeCompare(b.code));
+    } catch (e) { list = 'off'; }
+    if (this.closed) return;
+    const sig = JSON.stringify(list);
+    if (sig === this._last) return;
+    this._last = sig;
+    if (this.onlist) this.onlist(list);
+  }
+  stop() { this.closed = true; clearInterval(this.t); }
 }

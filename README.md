@@ -145,7 +145,8 @@ Cada jugador pelea desde su propio móvil u ordenador: en la misma WiFi, en el p
 **Cómo se juega**
 
 1. En los dos móviles: **VERSUS → ONLINE** en el menú principal. Cada uno escribe su nombre.
-2. Uno pulsa **CREAR PARTIDA** y sale un código de 4 cifras. Al otro móvil, si está en la misma WiFi, **la partida le aparece sola** en «Partidas en esta WiFi». Si no, pulsa **UNIRSE CON CÓDIGO** y lo escribe.
+2. Uno pulsa **CREAR PARTIDA** y sale un código de 4 cifras. Al otro, esté en su casa o en la misma WiFi, **la partida le aparece sola** en **PARTIDAS ABIERTAS**, con el nombre de quien la creó; las de su misma WiFi salen primero, marcadas «EN TU WIFI». Si no le sale, pulsa **UNIRSE CON CÓDIGO** y lo escribe.
+   - En la sala, **VISIBLE PARA** decide quién la ve: **TODOS** (sale en la lista de internet, lo normal) o **SOLO CON CÓDIGO** (no sale en internet, solo a los de la misma WiFi y a quien tenga el código). Se recuerda para la próxima vez.
 3. **Sin internet:** **CREAR CON QR** en uno y **UNIRSE CON QR** en el otro. Cada móvil enseña un QR que el otro lee con la cámara. La cámara solo funciona con https (la web publicada, no `http://192.168…`).
 4. El anfitrión elige las **reglas**: rondas para ganar (1, 2 o 3), tiempo (30, 60 o 99 s) y retardo de entrada (automático o de 1 a 4 fotogramas). Después pulsa **¡A LUCHAR!**.
 5. Los dos eligen luchador en la misma pantalla y cada uno ve el cursor del otro en directo. Después, en la pantalla de escenarios, elige el anfitrión y el otro móvil ve su cursor moverse (y la ruleta, si elige ALEATORIO).
@@ -179,7 +180,7 @@ Es el sistema de los juegos de lucha grandes (GGPO: Street Fighter 6, Tekken 8�
 
 **Límites**
 
-- El código y la búsqueda en la WiFi usan el **servidor propio del juego en Cloudflare** (el proyecto `servidor-multijugador`; su dirección está en `SERVER`, en `js/net/config.js`) solo para presentar a los dos móviles; después todo va directo de móvil a móvil. Habla el mismo idioma que el servidor de PeerJS que se usaba antes. Si el servidor falla, el QR sigue funcionando. Para probar con otro servidor: `?sig=ws://<servidor>/peerjs`.
+- El código y la búsqueda en la WiFi usan el **servidor propio del juego en Cloudflare** (el proyecto `servidor-multijugador`; su dirección está en `SERVER`, en `js/net/config.js`) solo para presentar a los dos móviles; después todo va directo de móvil a móvil. Habla el mismo idioma que el servidor de PeerJS que se usaba antes. El mismo servidor guarda la lista de **PARTIDAS ABIERTAS**: cada sala visible le dice su código, su anfitrión y cuántos hay dentro, y deja de salir al empezar el combate, al hacerla privada o al cerrarse. El menú la pide cada 3 segundos mientras está a la vista. Si el servidor falla, el QR sigue funcionando. Para probar con otro servidor: `?sig=ws://<servidor>/peerjs`.
 - Las WiFi con aislamiento de clientes (de invitados, de hoteles) no dejan que los móviles se vean. Con código puede funcionar por un relé TURN (más lento): el de Cloudflare si el servidor tiene una clave TURN configurada; si no, el público de PeerJS. Si no, usad el punto de acceso de uno de los móviles.
 - **Todavía no se ha probado con móviles de verdad.** Está probado con navegadores en el ordenador (Chromium hace de Android y WebKit de iPhone), con el servidor de códigos de prueba y también con el servidor real de PeerJS (16/10/2026). Antes de dar por buena una versión, echad una partida real con dos móviles: misma WiFi, código, QR sin datos, Android contra iPhone y un móvil que bloquea la pantalla a mitad de combate.
 

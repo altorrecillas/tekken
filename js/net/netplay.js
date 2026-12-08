@@ -109,6 +109,7 @@ export class NetPlay {
     this.peers = [];                          // host: one per guest; guest: the host
     this.max = MAX_PLAYERS;                   // host: players in the room, itself included
     this.locked = false;                      // host: no new players (the game is about to start or has)
+    this.public = true;                       // host with a code: in the list of open games on the internet
     this.started = false;                     // host: the game is on (only a known player may come back)
     this.gameId = role === 'host' ? rid() : null;
     this.token = null;                        // guest: what lets it back into the same seat
@@ -174,6 +175,7 @@ export class NetPlay {
   }
   _roomSig(sig, code) {
     this.sig = sig; this.code = code;
+    this._listed = undefined; this.publish(); // (a new line to the server: listed again)
     sig.onmessage = (m) => this._hostSignal(m);
     sig.onclose = () => { if (this.sig === sig) { this.sig = null; this._reopenRoom(code); } };
   }
@@ -226,15 +228,26 @@ export class NetPlay {
     if (!ok && this.beacon === beacon) this.beacon = null;
     return ok;
   }
+  // host with a room code: in the list of open games on the internet that the game's server keeps (unless
+  // private), with who is in, until lock(). Sent again only when something changed.
+  publish() {
+    const info = this.mode === 'code' && this.code && this.public && !this.locked && !this.closed
+      ? { code: this.code, n: 1 + this.guests.length, max: this.max, v: VERSION, nombre: (this.prefs && this.prefs.name) || '' } : null;
+    const s = JSON.stringify(info);
+    if (!this.sig || s === this._listed) return;
+    this._listed = s;
+    this.sig.list(info);
+  }
   // host: no more players (the game starts): off the WiFi's list, and a QR code still
   // waiting for a phone is dropped
   lock() {
     this.locked = true;
+    this.publish();
     if (this.beacon) { this.beacon.close(); this.beacon = null; }
     for (const p of this.peers.filter((x) => !x.open)) { this.peers.splice(this.peers.indexOf(p), 1); p.close(); }
   }
   // host: back to the room (someone left before the start): new players welcome again
-  unlock() { this.locked = false; this.announce(); }
+  unlock() { this.locked = false; this.publish(); this.announce(); }
   // host: the guests' players in order with no gaps (1, 2, …) after someone left, so the
   // game can use them as indices; each guest that moves is told ('seat')
   compactSeats() {
@@ -370,6 +383,7 @@ export class NetPlay {
         peer.send({ t: 'welcome', gameId: this.gameId, player, token, version: VERSION });
         this._opened(peer);
         if (back) { if (this.onrejoin) this.onrejoin(player); } else if (this.onjoin) this.onjoin(player);
+        this.publish(); // (one more in: the list shows it full)
         return;
       }
       case 'welcome':
@@ -429,5 +443,6 @@ export class NetPlay {
       p.send({ t: 'bye' }); p.link.hush(); setTimeout(() => p.close(), 250);
     }
     for (const [k, v] of Object.entries(this.seats)) if (v === player) delete this.seats[k];
+    this.publish();
   }
 }
