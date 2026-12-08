@@ -50,7 +50,7 @@ Es una web estática: vale cualquier hosting con HTTPS (GitHub Pages, Netlify, C
 |---|---|
 | Arcade | Te enfrentas a los otros siete, uno tras otro (la pantalla de carga indica «COMBATE X DE 7»). Al vencerlos a todos eres **Campeón del barrio** y ves el **final** de tu luchador. La CPU se endurece en cada combate; los escenarios van en orden desde el que elijas (o uno al azar en cada combate con ALEATORIO). |
 | Versus → 2 jugadores | Dos jugadores en la misma pantalla, con teclado o mandos (en un móvil o tablet sin mando aparece atenuado: hace falta un mando). Después de elegir luchadores se elige el escenario. |
-| Versus → Online | Dos jugadores, **cada uno en su móvil**, por WiFi (o por QR sin internet). Ver [Versus online](#versus-online-dos-móviles). |
+| Versus → Online | Dos jugadores, **cada uno en su móvil o en su casa**: por WiFi, por internet con código (o por QR sin internet). Ver [Versus online](#versus-online-dos-móviles). |
 | Desafíos → Supervivencia | Combates seguidos a **un solo asalto** contra rivales al azar (nunca el mismo dos veces seguidas), en un escenario distinto cada vez. **La vida no se recupera:** empiezas cada combate con la que te quedó, más un 20 %. La CPU se endurece combate a combate según la dificultad. Se acaba al perder un combate (o con RENDIRSE); la marca es cuántos has ganado seguidos. |
 | Desafíos → Contrarreloj | Los siete rivales, uno tras otro, a un asalto y con la vida llena, **contra el crono**: debajo del reloj del asalto se ve el tiempo total («⏱ 1:23.45») y tu récord. Solo cuenta el tiempo de pelea (ni las presentaciones, ni las cargas, ni las pantallas de resultados). Perder un combate acaba el intento. |
 | Desafíos → Récords | Las diez mejores marcas de cada desafío, con el luchador, la dificultad y el día. Se guardan en el dispositivo; la marca nueva sale resaltada al acabar. En los desafíos no hay REINICIAR COMBATE en la pausa. |
@@ -140,7 +140,7 @@ Las 15 lecciones:
 
 ## Versus online (dos móviles)
 
-Cada jugador pelea desde su propio móvil (Android o iPhone), en la misma WiFi o en el punto de acceso de uno de ellos. No hace falta instalar nada ni ningún servidor propio. Está hecho a partir de la plantilla de `PlantillaWeb/plantilla/multijugador/` y de sus notas (`PlantillaWeb/notas/multijugador-wifi-qr.md`).
+Cada jugador pelea desde su propio móvil u ordenador: en la misma WiFi, en el punto de acceso de uno de ellos o **cada uno desde su casa** (con código). No hace falta instalar nada. Está hecho a partir de la plantilla de `PlantillaWeb/plantilla/multijugador/` y de sus notas (`PlantillaWeb/notas/multijugador-wifi-qr.md`).
 
 **Cómo se juega**
 
@@ -179,8 +179,8 @@ Es el sistema de los juegos de lucha grandes (GGPO: Street Fighter 6, Tekken 8�
 
 **Límites**
 
-- El código y la búsqueda en la WiFi usan el servidor gratuito de PeerJS solo para presentar a los dos móviles; después todo va directo de móvil a móvil. Si ese servidor falla, el QR sigue funcionando.
-- Las WiFi con aislamiento de clientes (de invitados, de hoteles) no dejan que los móviles se vean. Con código puede funcionar por el relé TURN (más lento). Si no, usad el punto de acceso de uno de los móviles.
+- El código y la búsqueda en la WiFi usan el **servidor propio del juego en Cloudflare** (el proyecto `servidor-multijugador`; su dirección está en `SERVER`, en `js/net/config.js`) solo para presentar a los dos móviles; después todo va directo de móvil a móvil. Habla el mismo idioma que el servidor de PeerJS que se usaba antes. Si el servidor falla, el QR sigue funcionando. Para probar con otro servidor: `?sig=ws://<servidor>/peerjs`.
+- Las WiFi con aislamiento de clientes (de invitados, de hoteles) no dejan que los móviles se vean. Con código puede funcionar por un relé TURN (más lento): el de Cloudflare si el servidor tiene una clave TURN configurada; si no, el público de PeerJS. Si no, usad el punto de acceso de uno de los móviles.
 - **Todavía no se ha probado con móviles de verdad.** Está probado con navegadores en el ordenador (Chromium hace de Android y WebKit de iPhone), con el servidor de códigos de prueba y también con el servidor real de PeerJS (16/10/2026). Antes de dar por buena una versión, echad una partida real con dos móviles: misma WiFi, código, QR sin datos, Android contra iPhone y un móvil que bloquea la pantalla a mitad de combate.
 
 ## Escenarios

@@ -1,4 +1,5 @@
-// Room codes: the PeerJS cloud server (free and public) only introduces the two phones.
+// Room codes: the game's own server (js/net/config.js SERVER, which speaks the PeerJS cloud
+// server's protocol) only introduces the two phones.
 // Each one registers an id on a WebSocket and the server passes small JSON messages
 // between ids: the WebRTC offer, the answer and the network candidates. The game
 // itself then goes straight from phone to phone. Same protocol and message shapes as
@@ -6,9 +7,9 @@
 // cloud server only passes on offers, answers and candidates shaped like the ones the
 // PeerJS DataConnection sends.
 
-import { APP_ID } from './config.js';
+import { APP_ID, SERVER } from './config.js';
 
-const CLOUD = 'wss://0.peerjs.com:443/peerjs';
+export const CLOUD = `wss://${SERVER}/peerjs`;
 export const ROOM_PREFIX = APP_ID + '-';
 
 export class CloudSignal {

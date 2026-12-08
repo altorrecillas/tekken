@@ -4,6 +4,10 @@
 import { STYLES } from '../fight/styles.js';
 import { GAME_VERSION } from '../version.js';
 
+// The game's own server (servidor-multijugador, on Cloudflare): it introduces the two phones (a stand-in for the
+// PeerJS cloud server, same protocol, at /peerjs) and hands out Cloudflare's TURN relay for players at home behind
+// routers that do not let a direct connection through (/turn). The fight itself still goes phone to phone.
+export const SERVER = 'multijugador.servidor-multijugador.workers.dev';
 // the ids of this game on the PeerJS cloud start with this: letters and digits, words joined by a single '-'
 export const APP_ID = 'punos-de-barrio';
 // Both phones simulate the whole fight, so they must run exactly the same game: a phone with another version is

@@ -1,5 +1,5 @@
 // The connections of a game on several phones: player 1's phone is the host and the
-// others (up to MAX_PLAYERS - 1) join it. Pairing: a room code through the PeerJS cloud
+// others (up to MAX_PLAYERS - 1) join it. Pairing: a room code through the game's server
 // (which the phones on the same WiFi also find by themselves: lan.js), or QR codes with
 // no internet at all (a pair of codes per phone that joins). A hello checks that every
 // phone runs the same version, a ping every second watches each link, a phone whose link
@@ -9,8 +9,8 @@
 // next one replaces it).
 // From Super Off Road v0.71 (js/net/netplay.js), without its race.
 
-import { CloudSignal, ROOM_PREFIX } from './signal.js';
-import { Link, ICE_ONLINE } from './link.js';
+import { CloudSignal, ROOM_PREFIX, CLOUD } from './signal.js';
+import { Link, ICE_ONLINE, refreshIce } from './link.js';
 import { packSDP, unpackSDP } from './sdp.js';
 import { lanKey, LanBeacon } from './lan.js';
 import { APP_ID, VERSION, MAX_PLAYERS } from './config.js';
@@ -18,6 +18,8 @@ import { APP_ID, VERSION, MAX_PLAYERS } from './config.js';
 export const NET_PROTO = 1;
 const params = new URLSearchParams(location.search);
 const sigURL = () => params.get('sig') || undefined; // tests: a local stand-in for the cloud server
+// the same server's TURN relay credentials (https://…/turn next to wss://…/peerjs)
+const turnURL = () => (sigURL() || CLOUD).replace(/^ws/, 'http').replace(/\/peerjs$/, '/turn');
 const rid = () => Math.random().toString(36).slice(2, 12);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -156,6 +158,7 @@ export class NetPlay {
   // host, with internet: a free 4-digit room on the cloud server
   async hostCode() {
     this.mode = 'code';
+    await refreshIce(turnURL());
     let last = null;
     for (let i = 0; i < 6; i++) {
       const code = String(1000 + Math.floor(Math.random() * 9000));
@@ -253,6 +256,7 @@ export class NetPlay {
       this.sig = sig;
       sig.onclose = () => { if (this.sig === sig) this.sig = null; };
     }
+    await refreshIce(turnURL());
     const sig = this.sig, dst = ROOM_PREFIX + code, cid = 'dc_' + rid();
     const peer = this._guestPeer(true, ICE_ONLINE);
     let answered = false;

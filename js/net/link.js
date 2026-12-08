@@ -4,12 +4,30 @@
 // resent: the game's state 60 times a second and the controls, where only the newest
 // counts).
 
-// with internet: STUN finds the public address and the PeerJS TURN relay helps when
-// the two networks do not let a direct connection through
+// with internet: STUN finds the public address and a TURN relay helps when the two
+// networks do not let a direct connection through. refreshIce() swaps these for
+// Cloudflare's STUN and TURN (short-lived credentials from the game's server, /turn)
+// when the server has a TURN key; if not, or with no answer, these stay.
 export const ICE_ONLINE = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
 ];
+let iceAt = -Infinity;
+// (the credentials last 4 hours: asked again after one)
+export async function refreshIce(url, timeout = 3000) {
+  if (performance.now() - iceAt < 3600e3) return;
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), timeout);
+  try {
+    const r = await fetch(url, { signal: ctl.signal, cache: 'no-store' });
+    const j = await r.json();
+    if (j && j.turn && Array.isArray(j.iceServers) && j.iceServers.length) {
+      ICE_ONLINE.splice(0, ICE_ONLINE.length, ...j.iceServers); // in place: the array is shared
+      iceAt = performance.now();
+    }
+  } catch (e) { /* no answer: the ones above */ }
+  clearTimeout(t);
+}
 
 export class Link {
   // offerer: the side that creates the offer (and the channels)
