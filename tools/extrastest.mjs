@@ -115,7 +115,9 @@ try {
   await p.keyboard.press('KeyE'); await p.waitForTimeout(300);
   await p.keyboard.press('KeyE'); await p.waitForTimeout(300);
   const cos2 = await p.evaluate(() => ({ txt: document.querySelector('#select .left .cos').textContent.replace(/\s+/g, ' ').trim(), mode: Object.values(window.__game.match.fighters[0].ch.meshes).map((m) => m.material?.userData?.costume?.mode.value).filter((v) => v !== undefined) }));
-  check(/TRAJE/.test(cos0) && /1\/3/.test(cos0), `costume row: "${cos0}" (the champion's costume unlocked: three to choose from)`);
+  // (his own costumes, his themed one and the champion's: the count comes from the game, it grows with new costumes)
+  const ncos = await p.evaluate(() => window.__game.costumeList('alejandro').length);
+  check(/TRAJE/.test(cos0) && new RegExp(`1/${ncos}`).test(cos0) && ncos >= 3, `costume row: "${cos0}" (the champion's costume unlocked: ${ncos} to choose from)`);
   check(/CAMPEÓN/.test(cos2.txt) && cos2.mode.some((v) => v > 0), `Q / E: "${cos2.txt}", the garments recoloured (modes ${cos2.mode.join(',')})`);
   await p.click('#selBack');
   await title();

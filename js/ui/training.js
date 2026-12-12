@@ -82,6 +82,14 @@ const TRIALS = {
     ['AVISO A LA POLICÍA', 'El gancho (abajo-adelante + 2) lo levanta, el botón del pánico (1 + 2) lo carga en el aire y el directo (2) remata.', ['df+2', '1+2', '2']],
     ['CADENA PROPIA: DETECTOR DE PRESENCIA', 'Su cadena: 1, 2 y el 3 en cuanto toque el directo; acaba en el detector de presencia, una patada baja a la rodilla.', ['1', '2', '3']],
   ],
+  olsi: [
+    ['UNO-DOS', 'Pulsa 2 justo después del 1: la cadena entra entera.', ['1', '2']],
+    ['TRIPLE', 'Dos jabs y el directo, cada uno en cuanto toca el anterior.', ['1', '1', '2']],
+    ['LANZAMIENTO', 'El gancho (abajo-adelante + 2) lo levanta: espera a que caiga un poco y remata con 1, 2.', ['df+2', '1', '2']],
+    ['GANCHO ASCENDENTE', 'Su gancho ascendente (atrás + 1) lo levanta: remata con 1, 2 antes de que caiga.', ['b+1', '1', '2']],
+    ['EMPUJÓN', 'Su empujón (1 + 2): conéctalo y mándalo lejos.', ['1+2']],
+    ['CADENA PROPIA: PATADA A LA PIERNA', 'Su cadena: 1, 2 y el 3 en cuanto toque el directo; acaba en una patada baja a la pierna.', ['1', '2', '3']],
+  ],
 };
 
 // the trials of a fighter as steps: [command, names of the moves that count for it]. A juggle's '1' can come out as

@@ -12,7 +12,7 @@ float evN( vec3 p ) { vec3 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2
   float e = evH( i.xy + ( i.z + 1.0 ) * 17.1 ), g = evH( i.xy + vec2( 1, 0 ) + ( i.z + 1.0 ) * 17.1 ), h = evH( i.xy + vec2( 0, 1 ) + ( i.z + 1.0 ) * 17.1 ), k = evH( i.xy + vec2( 1, 1 ) + ( i.z + 1.0 ) * 17.1 );
   return mix( mix( mix( a, b, f.x ), mix( c, d, f.x ), f.y ), mix( mix( e, g, f.x ), mix( h, k, f.x ), f.y ), f.z ); }`;
 
-function evapMaterial(mat, U, chest) {
+export function evapMaterial(mat, U, chest) {
   const m = mat.clone();
   m.userData = { ...mat.userData };
   if (mat.defines) m.defines = { ...mat.defines };

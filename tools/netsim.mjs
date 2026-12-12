@@ -11,6 +11,10 @@
 // usage: node --import ./register.mjs netsim.mjs [--pairs a:b,c:d] [--frames N] [--only det,rollback,pack,fatal,session]
 import fs from 'fs';
 const GAME = process.env.GAME_ROOT || decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
 globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalThis.document = { createElement: () => ({ getContext: () => null }) };
 if (!globalThis.btoa) { globalThis.btoa = (s) => Buffer.from(s, 'binary').toString('base64'); globalThis.atob = (s) => Buffer.from(s, 'base64').toString('binary'); }
 const THREE = await import('three');
@@ -22,7 +26,7 @@ const { Snap, saveMatch, loadMatch, hashSnap, packSnap, unpackSnap } = await imp
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
-const PAIRS = (opt('pairs') || 'alejandro:rafa,zapponi:camilo,dani:aleix,rafa:rafa').split(',').map((p) => p.split(':'));
+const PAIRS = (opt('pairs') || 'alejandro:rafa,zapponi:camilo,dani:aleix,rafa:rafa,olsi:noemi').split(',').map((p) => p.split(':')).filter(([a, b]) => HAS(a) && HAS(b));
 const FRAMES = +(opt('frames') || 5400);
 const ONLY = opt('only') ? opt('only').split(',') : null;
 const run = (k) => !ONLY || ONLY.includes(k);
@@ -36,8 +40,8 @@ Math.random = rnd;
 const cache = {};
 function load(id) {
   if (cache[id]) return cache[id];
-  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`));
-  const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`);
+  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`));
+  const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`);
   return (cache[id] = { id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) });
 }
 const mat = () => new THREE.MeshBasicMaterial();

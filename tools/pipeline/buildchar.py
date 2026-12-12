@@ -104,11 +104,38 @@ def build_head_textures(pid, P, Vg, Vtex, tris, tuv, VT, head_tris, head_vidx, P
         lab_s[..., 0] = Ls - excess * P['despecular']
         photo = cv2.cvtColor(np.clip(lab_s, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
         print('  despecular: %.1f%% of pixels touched' % (100 * (excess > 1).mean()))
+    # lens area (inside the frames): equalise low-frequency luminance/chroma with the surrounding skin
+    def lens_fix(photo, mask, eye_w):
+        closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(eye_w * 0.6) | 1,) * 2))
+        ff = closed.copy(); hh, ww = ff.shape
+        flood = np.zeros((hh + 2, ww + 2), np.uint8)
+        cv2.floodFill(ff, flood, (0, 0), 255)
+        lens = cv2.bitwise_not(ff) | closed
+        lens = cv2.erode(lens, np.ones((3, 3), np.uint8))
+        if lens.sum() > 0 and P.get('lens_fix', True):
+            lf = cv2.GaussianBlur(lens.astype(np.float32) / 255, (0, 0), eye_w * 0.08)
+            labp = cv2.cvtColor(photo, cv2.COLOR_BGR2LAB).astype(np.float32)
+            ring = (cv2.dilate(lens, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(eye_w * 0.5) | 1,) * 2)) > 0) & (lens == 0)
+            sig = eye_w * 0.35
+            def nlow(ch, m):
+                num = cv2.GaussianBlur(ch * m, (0, 0), sig); den = cv2.GaussianBlur(m.astype(np.float32), (0, 0), sig) + 1e-4
+                return num / den
+            inside = (lens > 0).astype(np.float32); outside = ring.astype(np.float32)
+            for ch in range(3):
+                li = nlow(labp[..., ch], inside); lo = nlow(labp[..., ch], outside)
+                labp[..., ch] = labp[..., ch] + (lo - li) * lf * (1.0 if ch else 0.85)
+            photo = cv2.cvtColor(np.clip(labp, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
+            dbg2 = photo.copy(); dbg2[(lens > 0) & (mask == 0)] = dbg2[(lens > 0) & (mask == 0)] // 2 + np.uint8([0, 60, 0])
+            cv2.imwrite(os.path.join(OUT, f'{pid}_lens.jpg'), dbg2)
+        return photo
     segp = os.path.join(TOOLS, 'seg_' + P['photo'].replace('.jpg', '.npy'))
     seg = np.load(segp) if os.path.exists(segp) else None
     if P.get('glasses'):
         photo_orig = photo.copy()
         photo, gm = remove_glasses(photo_orig, P2, debug=os.path.join(OUT, f'{pid}_glasses.jpg'))
+        if seg is None and P.get('lens_fix_noseg'):
+            # (no segmentation of the photo: the lenses found inside the frames' own mask; Olsi's lenses lighten the skin)
+            photo = lens_fix(photo, gm, np.linalg.norm(P2[33] - P2[133]))
         if seg is not None:
             eye_w = np.linalg.norm(P2[33] - P2[133])
             acc = (seg[5] > 90).astype(np.uint8)
@@ -128,29 +155,24 @@ def build_head_textures(pid, P, Vg, Vtex, tris, tuv, VT, head_tris, head_vidx, P
             mask[excl > 0] = 0
             photo = cv2.inpaint(photo_orig, mask, max(3, int(eye_w * 0.08)), cv2.INPAINT_TELEA)
             dbg = photo_orig.copy(); dbg[mask > 0] = (0, 0, 255); cv2.imwrite(os.path.join(OUT, f'{pid}_glasses.jpg'), dbg)
-            # lens area (inside the frames): equalise low-frequency luminance/chroma with the surrounding skin
-            closed = cv2.morphologyEx(mask, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(eye_w * 0.6) | 1,) * 2))
-            ff = closed.copy(); hh, ww = ff.shape
-            flood = np.zeros((hh + 2, ww + 2), np.uint8)
-            cv2.floodFill(ff, flood, (0, 0), 255)
-            lens = cv2.bitwise_not(ff) | closed
-            lens = cv2.erode(lens, np.ones((3, 3), np.uint8))
-            if lens.sum() > 0 and P.get('lens_fix', True):
-                lf = cv2.GaussianBlur(lens.astype(np.float32) / 255, (0, 0), eye_w * 0.08)
-                labp = cv2.cvtColor(photo, cv2.COLOR_BGR2LAB).astype(np.float32)
-                ring = (cv2.dilate(lens, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(eye_w * 0.5) | 1,) * 2)) > 0) & (lens == 0)
-                sig = eye_w * 0.35
-                def nlow(ch, m):
-                    num = cv2.GaussianBlur(ch * m, (0, 0), sig); den = cv2.GaussianBlur(m.astype(np.float32), (0, 0), sig) + 1e-4
-                    return num / den
-                inside = (lens > 0).astype(np.float32); outside = ring.astype(np.float32)
-                for ch in range(3):
-                    li = nlow(labp[..., ch], inside); lo = nlow(labp[..., ch], outside)
-                    labp[..., ch] = labp[..., ch] + (lo - li) * lf * (1.0 if ch else 0.85)
-                photo = cv2.cvtColor(np.clip(labp, 0, 255).astype(np.uint8), cv2.COLOR_LAB2BGR)
-                dbg2 = photo.copy(); dbg2[(lens > 0) & (mask == 0)] = dbg2[(lens > 0) & (mask == 0)] // 2 + np.uint8([0, 60, 0])
-                cv2.imwrite(os.path.join(OUT, f'{pid}_lens.jpg'), dbg2)
+            photo = lens_fix(photo, mask, eye_w)
             dbg = photo_orig.copy(); dbg[mask > 0] = (0, 0, 255); cv2.imwrite(os.path.join(OUT, f'{pid}_glasses.jpg'), dbg)
+    if P.get('jewelry', {}).get('labret'):
+        # (a labret stud in the photo: its dark dot taken out of the face's picture, the stud is modelled, jewelry.py)
+        eye_w = np.linalg.norm(P2[33] - P2[133])
+        lip, chin = P2[17], P2[152]
+        box = np.zeros(photo.shape[:2], np.uint8)
+        x0, x1 = int(lip[0] - eye_w * 0.45), int(lip[0] + eye_w * 0.45)
+        y0_, y1_ = int(lip[1] + eye_w * 0.08), int(lip[1] + (chin[1] - lip[1]) * 0.75)
+        box[y0_:y1_, x0:x1] = 1
+        gray = cv2.cvtColor(photo, cv2.COLOR_BGR2LAB)[..., 0].astype(np.float32)
+        k = max(5, int(eye_w * 0.25)) | 1
+        bh = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (k, k)))
+        dot = ((bh > 28) & (box > 0)).astype(np.uint8) * 255
+        dot = cv2.dilate(dot, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(eye_w * 0.06) | 1,) * 2))
+        if dot.any():
+            photo = cv2.inpaint(photo, dot, max(3, int(eye_w * 0.06)), cv2.INPAINT_TELEA)
+        print('  labret: %d pixels of the stud taken out of the photo' % int((dot > 0).sum()))
     if seg is not None and P.get('hair'):
         hairpx = photo[seg[1] > 200]
         if len(hairpx) > 200:
@@ -537,6 +559,10 @@ def build(pid, quick=False):
     # (a themed costume's garments: OUTFIT=<outfits.py name>, built into a scratch GAME_DIR; tools/pipeline/costumepart.py)
     if os.environ.get('OUTFIT'):
         P = {**P, 'outfit': os.environ['OUTFIT'], **({'armhole': float(os.environ['ARMHOLE'])} if os.environ.get('ARMHOLE') else {})}
+        # (SHOES=<MakeHuman shoes>[:<recolor>]: a costume with its own footwear, Noemí's police boots)
+        if os.environ.get('SHOES'):
+            sh_ = os.environ['SHOES'].split(':')
+            P = {**P, 'shoes': (sh_[0], sh_[1] if len(sh_) > 1 else None), 'shoes_nb': None}
     print('==', pid)
     outdir = os.path.join(GAME, 'assets/chars', pid)
     os.makedirs(outdir, exist_ok=True)
@@ -1015,6 +1041,10 @@ def build(pid, quick=False):
     meta_, parts_ = meshfmt.load(outdir)
     meshfmt.save(outdir, meta_, parts_, quantized=True)
     print('  exported', raw // 1024, 'KB raw ->', os.path.getsize(os.path.join(outdir, 'mesh.bin.gz')) // 1024, 'KB quantized and gzipped; height', round(extra['height'], 3))
+    if P.get('jewelry'):
+        # a labret stud and earrings from the shape of her head (jewelry.py)
+        import jewelry
+        jewelry.main(outdir, **{k: v for k, v in P['jewelry'].items()})
     if P.get('shoes_nb'):
         # New Balance trainers painted from the shoe's shape, the N on both sides (nbshoes.py)
         import nbshoes

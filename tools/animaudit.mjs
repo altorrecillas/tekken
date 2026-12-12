@@ -19,8 +19,12 @@ const { B1 } = await import(GAME + '/js/fight/input.js');
 // ------------------------------------------------------------------ args
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
-const ALL = ['alejandro', 'aleix', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'orion'];
-const FIGHTERS = (opt('fighters') || ALL.join(',')).split(',');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
+const ALL = ['alejandro', 'aleix', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'orion', 'olsi'];
+const FIGHTERS = opt('fighters') ? opt('fighters').split(',') : ALL.filter((id) => HAS(id));
 const OPPS = (opt('opps') || 'camilo,zapponi').split(',');
 const ONLY_MOVES = opt('moves') ? opt('moves').split(',') : null;
 const ONLY = opt('only') ? opt('only').split(',') : null;
@@ -32,8 +36,8 @@ const run = (k) => !ONLY || ONLY.includes(k);
 const cache = {};
 function load(id) {
   if (cache[id]) return cache[id];
-  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`));
-  const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`);
+  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`));
+  const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`);
   return (cache[id] = { id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) });
 }
 const mat = () => new THREE.MeshBasicMaterial();

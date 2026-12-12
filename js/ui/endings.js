@@ -65,4 +65,13 @@ export const ENDINGS = {
       'Sus compañeras le han preparado una tarta. Ella la reparte por turnos, como en las guardias: con orden y sin que falte nadie.',
     ],
   },
+  // (a plain one for now, nothing of her life: the user will tell her story)
+  olsi: {
+    title: '¿ALGUIEN MÁS?',
+    text: [
+      'Olsi levanta el trofeo del barrio con una sola mano, se recoloca las gafas y mira a la grada sin perder la sonrisa.',
+      '—¿Alguien más? —pregunta. Nadie da un paso al frente.',
+      'Se marcha con el trofeo bajo el brazo, como quien vuelve de hacer la compra. En el barrio ya nadie discute quién pega más fuerte.',
+    ],
+  },
 };

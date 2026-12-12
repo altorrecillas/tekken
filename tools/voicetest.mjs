@@ -25,7 +25,7 @@ const r = await p.evaluate(async () => {
   for (const [v, set] of Object.entries(A.voiceSets || {})) sets[v] = Object.fromEntries(Object.entries(set).map(([k, l]) => [k, l.length]));
   // play one of each kind for every fighter: no exceptions, a source is started each time
   let played = 0;
-  for (const id of ['alejandro', 'aleix', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'orion']) for (const k of ['attack', 'hurt', 'hurtBig', 'ko', 'win']) {
+  for (const id of ['alejandro', 'aleix', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'orion', 'olsi']) for (const k of ['attack', 'hurt', 'hurtBig', 'ko', 'win']) {
     A.voiceSrc = A.voiceSrc || {}; const before = A.voiceSrc[id];
     A.voice({ id, pos: { x: 0 } }, k);
     if (A.voiceSrc[id] && A.voiceSrc[id] !== before) played++;
@@ -33,12 +33,15 @@ const r = await p.evaluate(async () => {
   for (const k of ['round1', 'fight', 'ko', 'win_rafa', 'win_dani']) A.announce(k);
   // the victory lines and the presentation's lines: loaded with their loudness curve, said, the mouth moving while
   // they last
+  // (a fighter without a presentation line yet, styles.js introSay, has no intro_<id>.mp3: her shot is silent)
+  const { STYLES } = await import('./js/fight/styles.js');
+  const said = (kind, id) => kind !== 'intro' || !!STYLES[id]?.introSay;
   const lines = {};
-  for (const kind of ['quote', 'intro']) for (const id of window.__game.roster) {
+  for (const kind of ['quote', 'intro']) for (const id of window.__game.roster.filter((id) => said(kind, id))) {
     const q = A.lines?.[kind + ':' + id];
     lines[kind + ' ' + id] = { s: q?.buf ? +q.buf.duration.toFixed(2) : 0, env: q?.env?.length || 0, talk: 0 };
   }
-  for (const kind of ['quote', 'intro']) for (const id of window.__game.roster) {
+  for (const kind of ['quote', 'intro']) for (const id of window.__game.roster.filter((id) => said(kind, id))) {
     A.line({ id, pos: { x: 0 } }, kind);
     let peak = 0;
     for (let i = 0; i < 12; i++) { await new Promise((ok) => setTimeout(ok, 60)); peak = Math.max(peak, A.talkLevel(id)); }

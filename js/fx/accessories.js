@@ -42,6 +42,48 @@ function ringShape(w, h, r, t, top = t, bottom = t) {
   return s;
 }
 
+// a polygon with rounded corners ([x, y, radius] in order round it; a radius is cut to what its sides allow)
+function roundedPoly(pts, ox = 0, oy = 0) {
+  const s = new THREE.Shape(), n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [x, y, r] = pts[i], [px, py] = pts[(i + n - 1) % n], [nx, ny] = pts[(i + 1) % n];
+    const la = Math.hypot(px - x, py - y), lb = Math.hypot(nx - x, ny - y);
+    const rr = Math.min(r, la * 0.45, lb * 0.45);
+    // (a sharp corner: a curve a fraction of a millimetre long leaves points on top of each other, and the
+    // triangulation drops part of the face)
+    if (rr < 0.0003) { if (i === 0) s.moveTo(x + ox, y + oy); else s.lineTo(x + ox, y + oy); continue; }
+    const ax = x + (px - x) / la * rr, ay = y + (py - y) / la * rr, bx = x + (nx - x) / lb * rr, by = y + (ny - y) / lb * rr;
+    if (i === 0) s.moveTo(ax + ox, ay + oy); else s.lineTo(ax + ox, ay + oy);
+    s.quadraticCurveTo(x + ox, y + oy, bx + ox, by + oy);
+  }
+  s.closePath();
+  return s;
+}
+// an acetate frame's lens (Olsi's, from her photos): a straight top, the outer side drawing in towards a rounder,
+// slightly curved bottom. R: the corners' radii [bottom inner, bottom outer, top outer, top inner] (the frame's outline
+// has sharp top corners, its opening round ones: thick corner blocks). out: the outer side's sign; points kept
+// counter-clockwise
+function acetateLens(w, h, taper, R, out, oy = 0) {
+  // (the inner side leans out a little and its bottom corner is the roundest: the lens leaves room for the nose)
+  let p = [[-w / 2 + taper * 0.3, -h / 2, R[0]], [w * 0.06, -h / 2 - h * 0.035, w * 0.6], [w / 2 - taper, -h / 2, R[1]], [w / 2, h / 2, R[2]], [-w / 2, h / 2, R[3]]];
+  // (no corner under a millimetre: the bevel of a tiny curve spikes)
+  p = p.map(([x, y, r]) => [x, y, Math.max(r, 0.001)]);
+  if (out < 0) p = p.map(([x, y, r]) => [-x, y, r]).reverse();
+  return roundedPoly(p, 0, oy);
+}
+// a bar from p0 to p1 (a temple): h0 tall at p0, h1 at p1, `thick` across, its height kept vertical
+function taperBar(p0, p1, h0, h1, thick, mat) {
+  const len = p0.distanceTo(p1);
+  const g = new THREE.BoxGeometry(thick, 1, len + thick * 0.6, 1, 1, 2);
+  const a = g.attributes.position;
+  for (let i = 0; i < a.count; i++) a.setY(i, a.getY(i) * (a.getZ(i) > 0 ? h1 : a.getZ(i) < 0 ? h0 : (h0 + h1) / 2));
+  g.computeVertexNormals();
+  const m = new THREE.Mesh(g, mat);
+  m.position.copy(p0).add(p1).multiplyScalar(0.5);
+  m.quaternion.setFromRotationMatrix(new THREE.Matrix4().lookAt(p1, p0, new THREE.Vector3(0, 1, 0)));
+  return m;
+}
+
 const PER = {
   alejandro: { watch: { side: 'L', color: 0x111111, face: 0x1a1a1a }, bracelets: [{ side: 'R', color: 0x1c2e6e }, { side: 'R', color: 0x6b3b1e, off: 0.012 }], chain: { color: 0xd4a23a } },
   aleix: { watch: null },
@@ -52,6 +94,8 @@ const PER = {
   dani: { watch: null, bracelets: [{ side: 'R', color: 0x7a2e24 }] },
   // the call-centre headset of her photos, a rose-gold smartwatch on the left wrist, a thin gold bracelet on the right
   noemi: { watch: { side: 'L', color: 0xc99b7a, face: 0x0d0d10, metal: true }, bracelets: [{ side: 'R', color: 0xd4a23a, metal: true, thin: true }], headset: { side: 'R' } },
+  // (her glasses, earrings and lip stud are part of her model)
+  olsi: { watch: null },
 };
 
 export class Accessories {
@@ -83,6 +127,7 @@ export class Accessories {
   local(ch, boneName, p) { return p.clone().sub(ch.rest[boneName].head); }
 
   glasses(ch, g) {
+    if (g.style === 'acetate') return this.acetate(ch, g);
     const eL = ch.rest['eye.L'].head, eR = ch.rest['eye.R'].head;
     const c = eL.clone().add(eR).multiplyScalar(0.5);
     const ipd = eL.distanceTo(eR);
@@ -144,8 +189,139 @@ export class Accessories {
     grp.traverse(o => { if (o.isMesh) { o.castShadow = true; } });
     const headB = ch.bones.head;
     // lens centre slightly below the pupils: the eyes sit in the upper half of the lens, the top rim under the brows
-    grp.position.copy(this.local(ch, 'head', c)).add(new THREE.Vector3(0, nylor ? -0.0025 : -0.0025, 0));
+    // (g.dy: a fighter's own, in metres, from his photos: Olsi's big frames sit a centimetre lower)
+    grp.position.copy(this.local(ch, 'head', c)).add(new THREE.Vector3(0, g.dy ?? -0.0025, 0));
     headB.add(grp);
+  }
+
+  // Olsi's frames (style 'acetate', measured on her photos over the distance between her eyes): one thick matte black
+  // front, the lenses squared at the top and rounder below, their outer sides drawing in; a straight bar across the
+  // top over the bridge; the hinges at the top outer corners; flat, deep temples running back along her head (pushed
+  // out wherever it is wider, measured on the head's own vertices) onto the top of her ears, bending down behind them.
+  acetate(ch, g) {
+    const eL = ch.rest['eye.L'].head, eR = ch.rest['eye.R'].head;
+    const c = eL.clone().add(eR).multiplyScalar(0.5);
+    const ipd = eL.distanceTo(eR);
+    const lw = ipd * (g.lw ?? 1.0), lh = lw * (g.lh ?? 0.72), half = ipd * (g.half ?? 0.67);
+    const t = g.rim ?? 0.0036, top = t * (g.top ?? 1.1), bottom = t * (g.bottom ?? 0.8), depth = 0.0052, taper = lw * (g.taper ?? 0.17);
+    // the bridge: a thick block a little under the top line, between the lenses' rounded inner top corners
+    const gap = 2 * (half - lw / 2), bw = gap + 2 * t * 0.9;
+    const bT = lh / 2 - lh * (g.bridge?.[0] ?? 0.1), bB = lh / 2 - lh * (g.bridge?.[1] ?? 0.32);
+    const dy = g.dy ?? -0.0085, tilt = g.tilt ?? 0.09;
+    const head = ch.meshes && ch.meshes.head;
+    const width = this.headWidth(head, ch.rest.head.head, eL.y);
+    // the front stands clear of the face: of the cheeks under the rims, the frame tilted; the bridge rests on the nose
+    let zFront = g.z ?? 0.025;
+    if (width) {
+      const oy = c.y + dy;
+      for (const v of width.V) {
+        const x = v[0] - c.x, yl = v[1] - oy;
+        if (Math.abs(yl) > lh / 2 + 0.001) continue;
+        const ax = Math.abs(x);
+        const onBridge = ax < bw / 2 && yl < bT + 0.001 && yl > bB - 0.001;
+        // (the inner rims sit beside the nose, on it at the pads: only the bar and the rest of the rims push)
+        const inRing = Math.abs(ax - half) < lw / 2 + 0.001 && ax > half - lw / 2 + t + 0.003;
+        const inHole = Math.abs(ax - half) < lw / 2 - t && yl > -lh / 2 + bottom && yl < lh / 2 - top;
+        const rim = inRing && !inHole;
+        if (!(onBridge || rim)) continue;
+        // (the bridge sits on the nose: its back may touch it by a millimetre, where a real one has its pads)
+        zFront = Math.max(zFront, v[2] - c.z + depth / 2 + (rim ? 0.0015 : -0.001) - yl * Math.sin(tilt));
+      }
+    }
+    const fc = new THREE.Color().setRGB(...g.color, THREE.SRGBColorSpace);
+    const mat = new THREE.MeshPhysicalMaterial({ color: fc, roughness: 0.45, clearcoat: 0.35, clearcoatRoughness: 0.4, specularIntensity: 0.45 });
+    const grp = new THREE.Group(), front = new THREE.Group();
+    grp.add(front);
+    const bevel = { depth: depth - 0.0016, bevelEnabled: true, bevelSize: 0.0008, bevelThickness: 0.0008, bevelSegments: 3, curveSegments: 10 };
+    const wrap = 0.05;
+    for (const sgn of [1, -1]) {
+      const cx = sgn * half;
+      const ring = acetateLens(lw, lh, taper, [lh * 0.32, lh * 0.25, 0.0012, 0.003], sgn);
+      // (the opening's top corners round, about a centimetre, the inner one the roundest: it flows into the bridge)
+      const hw = lw - 2 * t, hh = lh - top - bottom, rc = lw * (g.corner ?? 0.17);
+      const RH = [lh * 0.32 - t, lh * 0.25 - t, rc, rc * 1.2];
+      ring.holes.push(acetateLens(hw, hh, taper * hh / lh, RH, sgn, (bottom - top) / 2));
+      const fg = new THREE.ExtrudeGeometry(ring, bevel);
+      fg.translate(0, 0, -depth / 2 + 0.0008);
+      const frame = new THREE.Mesh(fg, mat);
+      frame.position.set(cx, 0, zFront);
+      frame.rotation.y = sgn * wrap;
+      front.add(frame);
+      // (prescription lenses with an anti-reflective coat: seen at a slant they reflect a little, not a grey pane)
+      if (!this.acMat) { this.acMat = this.lensMat.clone(); this.acMat.envMapIntensity = 0.32; this.acMat.clearcoat = 0.6; }
+      const lens = new THREE.Mesh(new THREE.ShapeGeometry(acetateLens(hw + 0.0006, hh + 0.0006, taper * hh / lh, RH, sgn, (bottom - top) / 2), 10), this.acMat);
+      lens.position.set(cx, 0, zFront - 0.0012); lens.rotation.y = frame.rotation.y;
+      lens.renderOrder = 5;
+      front.add(lens);
+      // the hinge block behind the top outer corner
+      const hinge = new THREE.Mesh(new THREE.BoxGeometry(t * 1.3, top * 2.1, 0.009), mat);
+      hinge.position.set(sgn * (half + lw / 2 - t * 0.55), lh / 2 - top * 1.05, zFront - depth / 2 - 0.0045 - Math.sin(wrap) * lw / 2);
+      front.add(hinge);
+    }
+    // the bridge (the lenses' inner sides come forward a little with the wrap)
+    const bar = new THREE.Mesh(new THREE.ExtrudeGeometry(roundedPoly([[-bw / 2, bB, 0.0015], [bw / 2, bB, 0.0015], [bw / 2, bT, 0.001], [-bw / 2, bT, 0.001]]), bevel), mat);
+    bar.geometry.translate(0, 0, -depth / 2 + 0.0008);
+    bar.position.z = zFront + Math.sin(wrap) * lw / 2 * 0.9;
+    front.add(bar);
+    front.rotation.x = tilt;  // pantoscopic tilt: the bottom of the frame nearer the cheeks
+    // the temples: from the hinges back along the head onto the ears
+    const origin = c.clone().add(new THREE.Vector3(0, dy, 0));
+    for (const sgn of [1, -1]) {
+      const hingeP = new THREE.Vector3(sgn * (half + lw / 2 - t * 0.55), lh / 2 - top * 1.05, zFront - depth / 2 - 0.009 - Math.sin(wrap) * lw / 2);
+      hingeP.applyAxisAngle(new THREE.Vector3(1, 0, 0), tilt);
+      const pts = [hingeP];
+      const ear = width && width.ear(sgn);
+      // (no head to measure: straight back, a little apart)
+      const A = ear ? ear.clone().sub(origin) : hingeP.clone().add(new THREE.Vector3(sgn * 0.01, -0.012, -0.1));
+      const n = 6;
+      for (let i = 1; i <= n; i++) {
+        const p = hingeP.clone().lerp(A, i / n);
+        if (width && i < n) {
+          const w = width.at(sgn, p.y + origin.y, p.z + origin.z);
+          if (w > 0) p.x = sgn * Math.max(Math.abs(p.x), w + 0.0024);
+        }
+        pts.push(p);
+      }
+      // (chunky acetate temples, as in her profile photo: ~8.5 mm tall at the hinge)
+      const hT = g.temple ?? top * 1.6, hE = hT * 0.74, th = 0.0034;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const f0 = i / (pts.length - 1), f1 = (i + 1) / (pts.length - 1);
+        grp.add(taperBar(pts[i], pts[i + 1], hT + (hE - hT) * f0, hT + (hE - hT) * f1, th, mat));
+      }
+      // the end of the temple, down behind the ear
+      const B = A.clone().add(new THREE.Vector3(-sgn * 0.003, -0.026, -0.016));
+      grp.add(taperBar(A, B, hE, hE * 0.8, th, mat));
+    }
+    grp.traverse(o => { if (o.isMesh) o.castShadow = true; });
+    grp.position.copy(this.local(ch, 'head', origin));
+    ch.bones.head.add(grp);
+  }
+
+  // the head's half width at a height and depth (its own vertices, rest pose), and the top of each ear where a temple
+  // rests: the ear is the outermost cluster beside the head's joint, a temple sits a little above its top
+  headWidth(head, hj, eyeY) {
+    if (!head) return null;
+    const pa = head.geometry.attributes.position.array, ix = head.geometry.index.array;
+    const used = new Uint8Array(pa.length / 3);
+    for (let i = 0; i < ix.length; i++) used[ix[i]] = 1;
+    const V = [];
+    for (let i = 0; i < used.length; i++) if (used[i]) V.push([pa[3 * i], pa[3 * i + 1], pa[3 * i + 2]]);
+    const at = (sgn, y, z) => {
+      let m = 0;
+      for (const v of V) if (v[0] * sgn > 0 && Math.abs(v[1] - y) < 0.006 && Math.abs(v[2] - z) < 0.006) m = Math.max(m, v[0] * sgn);
+      return m;
+    };
+    const ear = (sgn) => {
+      const s = V.filter(v => v[0] * sgn > 0 && v[1] > eyeY - 0.06 && v[1] < eyeY + 0.03 && v[2] > hj.z - 0.04 && v[2] < hj.z + 0.02);
+      if (!s.length) return null;
+      const mx = Math.max(...s.map(v => v[0] * sgn));
+      const e = s.filter(v => v[0] * sgn > mx - 0.012);
+      const ty = Math.max(...e.map(v => v[1]));
+      const tops = e.filter(v => v[1] > ty - 0.006);
+      const tz = tops.reduce((a, v) => a + v[2], 0) / tops.length;
+      return new THREE.Vector3(sgn * (at(sgn, ty + 0.008, tz) + 0.0035), ty + 0.001, tz);
+    };
+    return { at, ear, V };
   }
 
   watch(ch, w) {

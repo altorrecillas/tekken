@@ -320,7 +320,8 @@ def make_shell(ctx, covered, offset, hem_depth=0.7, name='shell', smooth_iters=2
         # the upper envelope of cones dropping from every point above and beside it (slope = drop per unit distance)
         from scipy.spatial import cKDTree
         used = np.unique(ft)
-        sel = used[(used < ctx.n) & (P[used, 2] > drape.get('z_min', 0.15)) & (ctx.armness[used] < 0.3) & (ctx.legness[used] < 0.5)
+        # (legs: trousers fall straight from the front of the thighs and across the crotch, not into it)
+        sel = used[(used < ctx.n) & (P[used, 2] > drape.get('z_min', 0.15)) & (ctx.armness[used] < 0.3) & ((ctx.legness[used] < 0.5) | bool(drape.get('legs')))
                    & (P[used, 1] < drape['y_top']) & (P[used, 1] > drape['y_bottom'])]
         if len(sel) > 8:
             xy = P[sel][:, :2]
@@ -330,13 +331,17 @@ def make_shell(ctx, covered, offset, hem_depth=0.7, name='shell', smooth_iters=2
             R_ = drape.get('radius', 1.0)
             nb = tree.query_ball_point(xy, R_)
             znew = z.copy()
+            sd_ = drape.get('side', 1.6); so_ = drape.get('side_out', sd_)
             for i, js in enumerate(nb):
                 js = np.asarray(js)
                 d_ = np.linalg.norm(xy[js] - xy[i], axis=1)
                 # cones fall more steeply sideways than downwards (cloth hangs, it does not stretch across)
                 dx_ = np.abs(xy[js, 0] - xy[i, 0]); dy_ = xy[js, 1] - xy[i, 1]
                 above = dy_ > -0.05
-                cone = z[js] - s_ * (dy_.clip(0) + dx_ * drape.get('side', 1.6)) - (~above) * 9.0
+                # (side_out: steeper towards the flanks than towards the middle: the cloth bridges between the breasts
+                # but follows the body round its sides, no flat panel standing off them)
+                sk_ = np.where(np.abs(xy[i, 0]) > np.abs(xy[js, 0]), so_, sd_)
+                cone = z[js] - s_ * (dy_.clip(0) + dx_ * sk_) - (~above) * 9.0
                 znew[i] = max(z[i], cone.max())
             # (fade: over this height above y_bottom the cloth comes back to the body gradually instead of in a step)
             fade = drape.get('fade', 0.0)
@@ -344,6 +349,15 @@ def make_shell(ctx, covered, offset, hem_depth=0.7, name='shell', smooth_iters=2
                 w_ = np.clip((P[sel, 1] - drape['y_bottom']) / fade, 0.0, 1.0)
                 znew = z + (znew - z) * (w_ * w_ * (3 - 2 * w_))
             P[sel, 2] = znew
+            # (soften: a uniform's polo does not show the body under it: the front's depth is averaged over this
+            # radius, never nearer the skin than 60% of the cloth's offset)
+            soft = drape.get('soften', 0.0)
+            if soft > 0:
+                nb2 = tree.query_ball_point(xy, soft)
+                zz = P[sel, 2].copy()
+                zs = np.array([zz[np.asarray(js)].mean() for js in nb2])
+                floor_ = Vsrc[sel, 2] + Nn[sel, 2] * off[sel] * 0.6
+                P[sel, 2] = np.maximum(zs, floor_)
     # ordered neckline loop (for collars)
     neck_loop = []
     if len(be0):

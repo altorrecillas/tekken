@@ -178,4 +178,44 @@ PEOPLE = {
         outfit='noemi', depth_scale=0.45, neutral_mouth=True, mouth_from_base=False, desmile=0.3, shoes=('shoes05', 'grey_white'),
         scalp_density=1.0, scalp_color=(100, 74, 50), scalp_shadow=0.85,
     ),
+    'olsi': dict(
+        display='OLSI', photo='olsi_01.jpg', brow_boost=0.9, brow_width=0.95, brow_strokes=0.55, brow_color=(0.025, 0.018, 0.014),
+        # 40 years old, 1.70 m, a full, sturdy figure; a round face with full cheeks, green-hazel eyes, freckles
+        body=dict(gender=0, age=0.615, muscle=0.45, weight=0.92, height=0.5735, proportions=0.5, caucasian=1, african=0, asian=0),
+        mods={'measure/measure-upperarm-length': 0.6, 'stomach/stomach-pregnant': 0.3, 'hip/hip-scale-horiz': 0.12,
+              'buttocks/buttocks-volume': 0.1, 'neck/neck-double': 0.3, 'neck/neck-scale-horiz': -0.05,
+             # (her neck is slimmer from front to back than MakeHuman's at her weight: olsi_02.jpg, the profile)
+             'neck/neck-scale-depth': -0.4, 'neck/neck-back-scale-depth': -0.25},
+        # (measured against olsi_01.jpg, MediaPipe ratios over the pupils' distance: the mouth low with a long philtrum
+        # and a thin upper lip, the eyes a little big and open, the brows low; her glasses make her eyes look a little
+        # smaller in the photo, so only half of that. Her chin is small and soft, a little behind her lower lip
+        # (olsi_02.jpg, the profile): the front photo's chin point is the bottom of her double chin, not a longer chin)
+        post_mods={'chin/chin-prominent': -0.4, 'chin/chin-prognathism': -0.2, 'mouth/mouth-trans': 0.25, 'mouth/mouth-upperlip-height': 0.8,
+                   'mouth/mouth-upperlip-volume': 0.3, 'mouth/mouth-lowerlip-height': -0.35, 'mouth/mouth-scale-horiz': -0.25,
+                   'eyes/l-eye-scale': -0.15, 'eyes/r-eye-scale': -0.15, 'eyes/l-eye-height2': -0.35, 'eyes/r-eye-height2': -0.35,
+                   'eyes/l-eye-eyefold-down': 0.3, 'eyes/r-eye-eyefold-down': 0.3, 'eyebrows/eyebrows-trans': 1.0, 'forehead/forehead-temple': 0.5,
+                   # (her nose is longer and stands further out, its tip rounded: olsi_02.jpg)
+                   'nose/nose-scale-depth': 0.45, 'nose/nose-scale-vert': 0.2, 'nose/nose-point-width': 0.15,
+                   # (and the bridge between her eyes deeper: her glasses sit 1.7 cm in front of her eyes, over it)
+                   'nose/nose-greek': -0.5},
+        fit_lam=0.0015, delight=0.3, lens_fix_noseg=True,
+        skin='middleage_lightskinned_female_diffuse', eyes='bluegreen', eye_hue=88, eye_sat=0.55, eye_val=0.75, eye_sclera=0.9,
+        hair=None, scalp=None,
+        # dark brown with auburn ends (a share of the strands carries the warmer colour)
+        hair_color=(0.032, 0.019, 0.013), hair_grey=0.3, hair_grey_color=[0.11, 0.05, 0.026], hair_color_auto=False,
+        # all of it pulled back into a big, messy bun high on the back of the crown, a few ends sticking out of it
+        hair_cards=dict(comb='topknot', atlas='hair_cards_s.png', width=0.14, n=4200, knot_el=56, bun_r=0.4, bun_cards=380,
+                        tail_cards=14, tail_len=0.26, tail_spread=0.55, band_az=180, crown_el=95, knot_stop=0.34,
+                        layers=[(4200, 0.012, 0.25), (1800, 0.03, 0.45)],
+                        hairline=dict(front=22, temple=15, side=14, back=-40)),
+        hairline=dict(front=22, temple=15, side=14, back=-40),
+        # thick matte black acetate frames (js/fx/accessories.js acetate; measured on olsi_01.jpg over her pupils'
+        # distance: each lens 1.0 wide and 0.71 tall, the gap over the nose 0.34, the frame's middle 0.145 under the
+        # pupils, the rim 0.065 thick, the top bar a little more)
+        glasses=dict(style='acetate', color=(0.018, 0.018, 0.02), rim=0.0036, temple=0.0085, lw=1.05, lh=0.64, half=0.62, dy=-0.007),
+        # a labret stud under her lower lip, a small silver hoop in her right ear and a stud in her left (jewelry.py)
+        jewelry=dict(labret=True, right='hoop', left='stud'),
+        outfit='olsi', depth_scale=0.45, neutral_mouth=True, mouth_from_base=False, shoes=('shoes05', 'grey_white'),
+        scalp_density=1.0, scalp_color=(40, 28, 22), scalp_shadow=0.85,
+    ),
 }

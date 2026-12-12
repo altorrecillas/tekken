@@ -7,6 +7,10 @@
 // usage: node --import ./register.mjs necklinecheck.mjs [--fighters a,b] [--tol mm]
 import fs from 'fs';
 const GAME = process.env.GAME_ROOT || decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
 globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalThis.document = { createElement: () => ({ getContext: () => null }) };
 const THREE = await import('three');
 const { buildCharacter } = await import(GAME + '/js/charloader.js');
@@ -14,13 +18,13 @@ const { Match } = await import(GAME + '/js/fight/match.js');
 
 const argv = process.argv.slice(2);
 const opt = (k, d) => { const i = argv.indexOf('--' + k); return i >= 0 ? argv[i + 1] : d; };
-const FIGHTERS = (opt('fighters') || 'alejandro,aleix,camilo,rafa,zapponi,dani,noemi').split(',');
+const FIGHTERS = (opt('fighters') || 'alejandro,aleix,camilo,rafa,zapponi,dani,noemi,olsi').split(',').filter(HAS);
 const TOL = +(opt('tol') || 0.5) / 1000;   // metres the skin may come through before it counts
 const TOPS = ['shirt', 'jacket', 'top', 'collar'];
 
 function load(id) {
-  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`));
-  const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`);
+  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`));
+  const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`);
   return { id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
 }
 class Dummy { constructor() { this.q = []; } poll() { return this.q.shift() || { dx: 0, dy: 0, held: 0, pressed: 0 }; } }

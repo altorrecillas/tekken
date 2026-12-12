@@ -2,17 +2,21 @@
 // (ratios to stature, Drillis & Contini / NASA anthropometry).
 import fs from 'fs';
 const GAME = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
 globalThis.window = globalThis; globalThis.document = { createElement: () => ({ getContext: () => null }) };
 const THREE = await import('three');
 const { buildCharacter } = await import(GAME + '/js/charloader.js');
-const ids = ['alejandro', 'aleix', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'orion'];
+const ids = ['alejandro', 'aleix', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'orion', 'olsi'].filter(HAS);
 const REF = { head: [0.130, 0.12, 0.14], shoulderW: [0.259, 0.24, 0.28], upperArm: [0.186, 0.17, 0.20], forearm: [0.146, 0.135, 0.16],
   hand: [0.108, 0.10, 0.117], thigh: [0.245, 0.23, 0.26], shank: [0.246, 0.23, 0.26], foot: [0.152, 0.14, 0.165], shoe: [0.165, 0.15, 0.18], span: [1.0, 0.97, 1.06],
   wristY: [0.485, 0.46, 0.51], elbowY: [0.63, 0.61, 0.65] };
 const rows = [];
 for (const id of ids) {
-  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`));
-  const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`);
+  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`));
+  const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`);
   const ch = buildCharacter({ id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }, () => new THREE.MeshBasicMaterial());
   const B = {}; for (const b of meta.bones) B[b.name] = { h: new THREE.Vector3(...b.head), t: new THREE.Vector3(...b.tail) };
   const pos = (name) => { const m = ch.meshes[name]; return m ? m.geometry.attributes.position : null; };
@@ -51,7 +55,7 @@ for (const k of keys) console.log(`${k.padEnd(20)} | ` + rows.map(r => (r[k] * 1
 console.log(`${'head count (H/head)'.padEnd(20)} | ` + rows.map(r => (r.H / r.head).toFixed(2).padStart(9)).join(' '));
 console.log('\narms hanging straight down (height / stature; norms: elbow 0.630, wrist 0.485, fingertip 0.377; shoulder joint 0.80-0.82)');
 for (const id of ids) {
-  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`));
+  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`));
   const B = {}; for (const b of meta.bones) B[b.name] = { h: new THREE.Vector3(...b.head), t: new THREE.Vector3(...b.tail) };
   const r = rows.find(x => x.id === id), H = r.H;
   const shY = B['upperarm01.L'].h.y, s1 = B['shoulder01.L'].h, cl = B['clavicle.L'].h;

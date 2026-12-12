@@ -25,6 +25,8 @@ QUOTES = {
     'dani': ('Más sabe el zorro por viejo que por zorro.', 'es_ES-davefx-medium', 0, 1.00, 0.90),
     'noemi': ('Te falta tomar áloe vera.', 'es_ES-sharvard-medium', 1, 0.95, 1.00),
     'orion': ('Clave incorrecta.', 'es_ES-davefx-medium', 0, 1.15, 0.84),
+    # (Olsi: the female voice like Noemí's, a little lower; her other lines will come later)
+    'olsi': ('¿Te gusta chichi?', 'es_ES-sharvard-medium', 1, 1.0, 0.93),
 }
 # fighters who are machines: their voice robotic (ROBOT_FX after the voice's own chain)
 ROBOT = {'orion'}
@@ -61,7 +63,7 @@ FATALS = {
     'aleix': 'Fin de la partida.',
 }
 # the announcer's call as the finishing move ends (spelt as it is said: «pu-ñe-TÁ-li-ti»)
-ANNOUNCER = {'punetality': 'Puñetáliti.', 'win_orion': '¡Gana Orión!', 'win_aleix': '¡Gana Aléish!'}  # (Aleix said the Catalan way: «a-LEISH»)
+ANNOUNCER = {'punetality': 'Puñetáliti.', 'win_orion': '¡Gana Orión!', 'win_aleix': '¡Gana Aléish!', 'win_olsi': '¡Gana Olsi!'}  # (Aleix said the Catalan way: «a-LEISH»)
 
 
 def volume(path):

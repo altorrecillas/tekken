@@ -289,6 +289,8 @@ function makeFighterMaterialBase(def, base, loadTex, partName) {
       });
       if (def.normalMap) { m.normalMap = loadTex(url(def.normalMap), false); m.normalScale = new THREE.Vector2(0.8, 0.8); }
       if (def.roughMap) m.roughnessMap = loadTex(url(def.roughMap), false);
+      // (painted plates: how metallic each part is, tools/pipeline/robotgen.py ROBOT_THEME; three reads it from blue)
+      if (def.metalMap) m.metalnessMap = loadTex(url(def.metalMap), false);
       // (lights set into the plates: neon strips)
       if (def.emissiveMap) { m.emissiveMap = loadTex(url(def.emissiveMap)); m.emissive = new THREE.Color(...(def.emissive || [1, 1, 1])); m.emissiveIntensity = def.emissiveIntensity ?? 2.0; }
       m.userData.metal = true;
@@ -330,6 +332,8 @@ function makeFighterMaterialBase(def, base, loadTex, partName) {
         metalness: 0,
         // garments win depth ties against the skin at their edges
         polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2,
+        // (a piece coloured per vertex, without a picture: a headband's stripes, tools/pipeline/headband.py)
+        vertexColors: !!def.vertexColors,
       });
       // the inside of a garment sits in the body's shadow: darken back faces. Open sheets (collar leaves, flaps)
       // show their underside to the light, so they only darken a little

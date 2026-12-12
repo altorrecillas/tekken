@@ -76,11 +76,13 @@ await waitState('select'); await key('KeyU'); await waitState('stage'); await ke
 await waitFight();
 await p.waitForTimeout(3000);
 g = await p.evaluate(() => ({ txt: document.querySelector('#chalHud').textContent, ff: window.__game.match.fightFrames || 0, n: window.__game.chal.ladder.length }));
-check(/⏱ \d:\d\d\.\d\d/.test(g.txt) && g.ff > 0 && g.n === 7, `time attack clock on the HUD: ${g.txt}, ${g.ff} fight frames, ${g.n} rivals`);
+// (everybody else in the roster: 8 with Olsi)
+const nRiv = await p.evaluate(() => window.__game.roster.length - 1);
+check(/⏱ \d:\d\d\.\d\d/.test(g.txt) && g.ff > 0 && g.n === nRiv, `time attack clock on the HUD: ${g.txt}, ${g.ff} fight frames, ${g.n} rivals of ${nRiv}`);
 await koBy(0);
 const t1 = await p.evaluate(() => window.__game.chal.frames);
 sub = await p.$eval('#overlay .panel', (e) => e.textContent);
-check(t1 > 0 && /COMBATE 1 DE 7/.test(sub), `results: 1 of 7 and the time (${t1} frames)`);
+check(t1 > 0 && new RegExp(`COMBATE 1 DE ${nRiv}`).test(sub), `results: 1 of ${nRiv} and the time (${t1} frames)`);
 const restartHidden = await p.$eval('#pause .menu.local [data-act="restart"]', (e) => e.hidden).catch(() => null);
 await p.click('#overlay .actions [data-act="menu"]').catch(async () => { await key('Escape'); });
 await waitState('title');

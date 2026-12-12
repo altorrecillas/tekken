@@ -281,6 +281,9 @@ def grow_topknot(V, N, tris, cover, frame, style, seed=3):
         return N[allv[k_]]
     out = ([], [], [], [], [])
     base = 0
+    # (knot_stop: the strands end that far from the knot point, under the bun's edge, instead of all meeting at one
+    # point: a whole head of hair gathered there stacks thousands of see-through cards on a few pixels)
+    stop = style.get('knot_stop', 0.0)
     # 1) slicked-back strands from the top region to the knot
     for layer, (n, off0, ao0) in enumerate(style.get('layers', [(style['n'], 0.02, 0.35), (int(style['n'] * 0.5), 0.045, 0.6)])):
         roots, ti = area_sample(V, tris, cover, n, rng)
@@ -296,7 +299,7 @@ def grow_topknot(V, N, tris, cover, frame, style, seed=3):
                 g = K - p
                 g = g - qn * (g @ qn)
                 gl = np.linalg.norm(g)
-                if gl < 0.05:
+                if gl < 0.05 or np.linalg.norm(K - p) < stop:
                     break
                 step = min(0.18, np.linalg.norm(K - p) / max(1, segs - s_))
                 p = p + g / gl * step + rng.normal(0, 0.006, 3)

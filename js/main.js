@@ -8,6 +8,7 @@ import { StreetStage } from './stage/street.js';
 import { PorcheStage } from './stage/porche.js';
 import { FestivalStage } from './stage/festival.js';
 import { NeonStage } from './stage/neon.js';
+import { applyBaked } from './stage/baked.js';
 import { CoreStage } from './stage/core.js';
 import { GymStage } from './stage/gym.js';
 import { PostFX } from './engine/post.js';
@@ -22,7 +23,7 @@ import { Match, SLOWMO, FATAL_FROM } from './fight/match.js';
 import { FatalityDirector } from './fight/fatality.js';
 import { ScreenAwake } from './engine/wakelock.js';
 import { FPS } from './fight/fighter.js';
-import { KeyboardController, GamepadController, MergedController, KEYMAPS, menuKeysPressed, menuKeys, freeKeys, padHas, keyLabel, START, B1, B2, B3, B4 } from './fight/input.js';
+import { KeyboardController, GamepadController, MergedController, KEYMAPS, menuKeysPressed, menuKeys, freeKeys, padHas, keyLabel, START, B1, B2, B3, B4, BLOCK } from './fight/input.js';
 import { TouchController, loadTouchPrefs, saveTouchPrefs } from './ui/touch.js';
 import { AIController } from './fight/ai.js';
 import { STYLES } from './fight/styles.js';
@@ -42,9 +43,12 @@ import { ENDINGS } from './ui/endings.js';
 import { Training } from './ui/training.js';
 import { Tutorial } from './ui/tutorial.js';
 import { ControlsUI, controlsHelp } from './ui/controls.js';
+// DESAFÍOS: the kinds of run, and their names on the screen
+const CHAL_KINDS = ['survival', 'timeattack', 'kicks', 'noblock'];
+const CHAL_NAMES = { survival: 'SUPERVIVENCIA', timeattack: 'CONTRARRELOJ', kicks: 'SOLO PATADAS', noblock: 'SIN BLOQUEO' };
 const _fkv = new THREE.Vector3(), _detV = new THREE.Vector3();
 
-const ROSTER = ['alejandro', 'orion', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'aleix'];
+const ROSTER = ['alejandro', 'orion', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'aleix', 'olsi'];
 // (the first one is the main stage: the title and the select screen are set in it, it is the stage picked by
 // default and the arcade's first fight; the arcade goes through them in this order)
 const STAGES = {
@@ -130,9 +134,13 @@ class Game {
     this.difficulty = DIFFICULTY[lsGet('pdb_diff')] ? lsGet('pdb_diff') : 'normal';
     if (!['low', 'medium', 'high', 'ultra'].includes(this.quality)) this.quality = defaultQuality();
     const bud = budget(this.quality);
+    // AHORRO DE BATERÍA (OPCIONES; read here, before the renderer is made: it takes effect as the game opens): 30 frames a
+    // second, the screen's own pixels only (no extra density on retina screens), no ambient occlusion nor multisampling
+    try { this.saver = !!(JSON.parse(lsGet('pdb_prefs') || 'null') || {}).saver; } catch (e) { this.saver = false; }
+    if (q.get('saver')) this.saver = q.get('saver') === '1';
     setTextureCap(q.get('texcap') ? +q.get('texcap') : bud.maxTex);
     this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance', stencil: false });
-    this.renderer.setPixelRatio(Math.min(devicePixelRatio, bud.dprMax) * (this.quality === 'low' ? 0.85 : 1));
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, bud.dprMax, this.saver ? 1 : 9) * (this.quality === 'low' ? 0.85 : 1));
     const vs = viewSize();
     this.renderer.setSize(vs.w, vs.h, false);
     this.renderer.shadowMap.enabled = true;
@@ -145,9 +153,11 @@ class Game {
     this.camera = new THREE.PerspectiveCamera(34, vs.w / vs.h, 0.05, 600);
     this.camera.position.set(0, 1.4, 5);
     this.camCtl = new FightCamera(this.camera);
+    this.camCtl.winBehind = q.get('winback') === '1'; // (captures: the win shot from behind)
     this.fx = new FX(this.scene, this.camera);
     this.impacts = new ImpactFX(this.scene, this.fx); // (floor cracks, walls answering a body slammed into them)
     this.audio = new Audio();
+    this.audio.hasIntro = (id) => !!STYLES[id]?.introSay; // (no presentation line yet: no intro_<id>.mp3 to ask for)
     this.hud = new HUD({});
     this.training = new Training(this); // (ENTRENAMIENTO: the partner's settings, recording, input history, combo trials)
     this.tutorial = new Tutorial(this); // (TUTORIAL: lessons over a training fight in the gym)
@@ -251,7 +261,7 @@ class Game {
   loadAudioPrefs() {
     try { const v = JSON.parse(lsGet('pdb_audio') || 'null'); if (v) Object.assign(this.audio.vol, v); } catch (e) { /* ignore */ }
     // accessibility (OPCIONES): subtitles, camera shake (1 normal, 0.4 gentle, 0 none), screen flashes (1, 0.35)
-    this.prefs = { subs: true, shake: 1, flash: 1, fatal: true };
+    this.prefs = { subs: true, shake: 1, flash: 1, fatal: true, saver: this.saver };
     try {
       const v = JSON.parse(lsGet('pdb_prefs') || 'null') || {};
       if (typeof v.subs === 'boolean') this.prefs.subs = v.subs;
@@ -319,6 +329,7 @@ class Game {
     // (the stages' pictures are compressed too: the first stage waits for the index, a module and a small file)
     this.ktx2On = await ktxP;
     await this.setStage(this.stagePick, false);
+    this.booted = true; // (from here on, a stage's baked textures are waited for: buildStage)
     LM.onProgress = undefined; // (three.js calls it whenever it is not undefined)
     mark('stage');
     prog(0.8);
@@ -334,13 +345,16 @@ class Game {
       if (metas[i]) this.meta[ROSTER[i]] = metas[i];
       else { console.warn('fighter not available:', ROSTER[i]); ROSTER.splice(i, 1); }
     }
+    // (CONTRARRELOJ fights everybody else: the menu counts them, the roster grows)
+    const ta = document.querySelector('#title [data-act="timeattack"] .cont');
+    if (ta) ta.textContent = `LOS ${ROSTER.length - 1} RIVALES CONTRA EL CRONO`;
     // achievements, endings and unlocks kept on this device (js/ui/progress.js)
     this.progress = new Progress({ roster: ROSTER, stageKeys: STAGE_KEYS });
     this.records = new Records(); // (DESAFÍOS: SUPERVIVENCIA and CONTRARRELOJ, js/ui/records.js)
     mark('metas');
     prog(0.86);
     say('Montando el escenario…');
-    this.post = new PostFX(this.renderer, this.scene, this.camera, this.quality);
+    this.post = new PostFX(this.renderer, this.scene, this.camera, this.quality, this.saver ? { gtao: false, msaa: 0, smaa: true } : null);
     mark('post');
     this.bakeStage();
     mark('bake');
@@ -406,12 +420,14 @@ class Game {
     if (d.t < 1.5) return;
     const avg = d.acc / d.n;
     let ns = d.scale;
-    if (avg > 0.021 && d.scale > 0.6) ns = Math.max(0.6, d.scale * 0.88);
-    else if (avg < 0.0135 && d.scale < 1) ns = Math.min(1, d.scale * 1.08);
+    // (AHORRO DE BATERÍA: measured against 30 frames a second, not 60)
+    const k = this.saver ? 2 : 1;
+    if (avg > 0.021 * k && d.scale > 0.6) ns = Math.max(0.6, d.scale * 0.88);
+    else if (avg < 0.0135 * k && d.scale < 1) ns = Math.min(1, d.scale * 1.08);
     // (online, only down during a fight: every change rebuilds the render targets, a stutter the other phone would
     // have to wait for; it climbs back between fights)
     if (this.online.inFight && ns > d.scale) ns = d.scale;
-    if (this.autoQ && !this.online.inFight && this.state === 'fight') this.autoTune(avg, d.scale);
+    if (this.autoQ && !this.saver && !this.online.inFight && this.state === 'fight') this.autoTune(avg, d.scale);
     d.t = 0; d.acc = 0; d.n = 0;
     if (Math.abs(ns - d.scale) > 0.01) {
       d.scale = ns;
@@ -470,7 +486,14 @@ class Game {
     this.fx.dustLight = def.dustLight ?? 0.8;
     this.impacts.setStage({ crackColor: def.crack, debrisColor: def.debris, wallCrackColor: this.stage.wallCrackColor, dustColor: this.fx.dustColor.clone().multiplyScalar(this.fx.dustLight + 0.2) });
     this.camCtl.koView = this.stage.koView || null;
-    await this.stage.ready();
+    const st = this.stage;
+    await st.ready();
+    // (its textures drawn by code swapped for their compressed bake, js/stage/baked.js: waited for, before the
+    // reflections are taken and the shaders built; the first stage of all, as the game opens, takes them once the
+    // title is up, so that the first load does not wait for them)
+    const baked = applyBaked(key, this.quality, st.group).catch((e) => { console.warn('baked textures:', e.message); return 0; });
+    if (this.booted) await baked;
+    if (this.stage !== st) return;
     if (bake) this.bakeStage();
     this.applyGrade();
   }
@@ -670,7 +693,7 @@ class Game {
     // phones: go fullscreen + landscape on the first tap (needs a user gesture; unsupported on iPhone Safari)
     if (document.body.classList.contains('touchui') && !this.fsAsked && !DEVICE.standalone && fullscreenSupported()) { this.fsAsked = true; goFullscreenLandscape(); }
     if (act === 'versus' && this.needsPad()) { this.online.toast('Para jugar dos en el mismo aparato hace falta un mando (o un teclado). En dos móviles: 2 JUGADORES.', 3200); return; }
-    if (act === 'arcade' || act === 'versus' || act === 'training' || act === 'tutorial' || act === 'survival' || act === 'timeattack') { this.mode = act; this.toSelect(); }
+    if (act === 'arcade' || act === 'versus' || act === 'training' || act === 'tutorial' || CHAL_KINDS.includes(act)) { this.mode = act; this.toSelect(); }
     else if (act === 'vsmenu') this.showTitleMenu('vs');
     else if (act === 'chalmenu') this.showTitleMenu('chal');
     else if (act === 'records') this.showRecords();
@@ -678,6 +701,7 @@ class Game {
     else if (act === 'back') this.showTitleMenu('main');
     else if (act === 'achievements') this.showAchievements();
     else if (act === 'endings') this.showEndings();
+    else if (act === 'stats') this.showStats();
     else if (act === 'bighead') { if (this.progress.d.bigHeadUnlocked) { this.progress.setBigHead(!this.progress.d.bigHead); this.refreshExtras(); this.setupShowcase(); } else this.online.toast('Se desbloquea al ganar el modo arcade.', 2600); }
     else if (act === 'online') this.online.open();
     else if (act === 'duo') this.online.openDuo();
@@ -737,7 +761,7 @@ class Game {
   }
   refreshStageBar() {
     const mode = this.mode === 'arcade' ? 'MODO ARCADE' : this.mode === 'versus' ? 'VERSUS' : this.mode === 'online' ? 'ONLINE'
-      : this.mode === 'survival' ? 'SUPERVIVENCIA' : this.mode === 'timeattack' ? 'CONTRARRELOJ' : this.mode === 'tutorial' ? 'TUTORIAL · EN EL GIMNASIO DEL BARRIO' : 'ENTRENAMIENTO';
+      : CHAL_NAMES[this.mode] ? CHAL_NAMES[this.mode] : this.mode === 'tutorial' ? 'TUTORIAL · EN EL GIMNASIO DEL BARRIO' : 'ENTRENAMIENTO';
     const bar = $('#select .stagebar');
     // (the stage is picked on the next screen: toStageSelect)
     bar.textContent = this.mode === 'arcade' || this.isChal() ? `${mode} · DIFICULTAD ${DIFFICULTY[this.difficulty].name}` : mode;
@@ -1117,7 +1141,7 @@ class Game {
   // record: fights won. CONTRARRELOJ: the seven rivals, one round each, full health, against the clock (the fight
   // time only: not the presentations, the loading or the results); a fight lost ends the run. Both are kept on the
   // device (js/ui/records.js); the stage changes every fight (the one picked first, then at random)
-  isChal() { return this.mode === 'survival' || this.mode === 'timeattack'; }
+  isChal() { return CHAL_KINDS.includes(this.mode); }
   startChallenge(p1, costume) {
     const others = ROSTER.filter((x) => x !== p1).sort(() => Math.random() - 0.5);
     const n = STAGE_KEYS.length, i0 = Math.max(0, STAGE_KEYS.indexOf(this.stagePick));
@@ -1129,7 +1153,7 @@ class Game {
   chalRival() {
     const C = this.chal;
     if (C.kind === 'timeattack') return C.ladder[C.i];
-    // (survival: anybody but the one just beaten)
+    // (survival and the rest: anybody but the one just beaten)
     const pool = ROSTER.filter((x) => x !== C.p1 && x !== C.last);
     return pool[Math.floor(Math.random() * pool.length)];
   }
@@ -1137,11 +1161,22 @@ class Game {
     const C = this.chal, rival = this.chalRival();
     C.rival = rival;
     // (the computer: the arcade's ladder for the difficulty, and its last level from there on)
-    this.startFight(C.p1, rival, { ai: this.arcadeAI(C.i), costumes: [C.costume | 0, 0], chal: true, hpStart: C.kind === 'survival' ? [C.hp, 1] : null });
+    this.startFight(C.p1, rival, { ai: this.arcadeAI(C.i), costumes: [C.costume | 0, 0], chal: true, hpStart: C.kind === 'survival' ? [C.hp, 1] : null,
+      rule: C.kind === 'kicks' || C.kind === 'noblock' ? C.kind : null });
   }
   chalEnd(match) {
     const C = this.chal, won = match.winner === 0, me = match.fighters[0];
     const W = match.fighters[match.winner], name = (f) => f.ch.meta.display;
+    // SOLO PATADAS and SIN BLOQUEO: fights won in a row too, each with full health
+    if (C.kind === 'kicks' || C.kind === 'noblock') {
+      if (won) {
+        C.i++; C.last = C.rival;
+        if (C.i >= 5) this.progress.unlock(C.kind === 'kicks' ? 'kicks5' : 'noblock5');
+        this.showResults(match, `${name(W)} GANA`, `${CHAL_NAMES[C.kind]} · ${C.i} ${C.i === 1 ? 'COMBATE GANADO' : 'COMBATES GANADOS'} SEGUIDOS`, [['SIGUIENTE COMBATE', 'next', true], ['▶ VER JUGADA', 'hl'], ['RENDIRSE', 'end']],
+          (act) => { if (act === 'next') this.chalFight(); else this.chalOver(); });
+      } else this.showResults(match, `FIN DE ${CHAL_NAMES[C.kind]}`, `${name(W)} te ha vencido · ${C.i} ${C.i === 1 ? 'combate ganado' : 'combates ganados'}`, [['VER RÉCORDS', 'end', true], ['▶ VER JUGADA', 'hl']], () => this.chalOver());
+      return;
+    }
     if (C.kind === 'survival') {
       if (won) {
         C.i++; C.last = C.rival;
@@ -1171,11 +1206,12 @@ class Game {
   // a run over: into the table (if it makes it), shown with its row lit up
   chalOver() {
     const C = this.chal;
-    const e = C.kind === 'survival' ? { id: C.p1, n: C.i, hp: Math.round(C.hp * 100), diff: C.diff } : { id: C.p1, frames: C.frames, diff: C.diff };
-    const done = C.kind === 'survival' ? C.i > 0 : C.i >= C.ladder.length;
+    const rowN = C.kind !== 'timeattack';
+    const e = C.kind === 'survival' ? { id: C.p1, n: C.i, hp: Math.round(C.hp * 100), diff: C.diff } : rowN ? { id: C.p1, n: C.i, diff: C.diff } : { id: C.p1, frames: C.frames, diff: C.diff };
+    const done = rowN ? C.i > 0 : C.i >= C.ladder.length;
     const at = done ? this.records.add(C.kind, e) : -1;
-    const head = C.kind === 'survival'
-      ? `<h3>${at === 0 ? '¡NUEVO RÉCORD!' : 'SUPERVIVENCIA'}</h3><p style="font-size:20px">${this.meta[C.p1].display}: ${C.i} ${C.i === 1 ? 'combate ganado' : 'combates ganados'} seguidos</p>`
+    const head = rowN
+      ? `<h3>${at === 0 ? '¡NUEVO RÉCORD!' : CHAL_NAMES[C.kind]}</h3><p style="font-size:20px">${this.meta[C.p1].display}: ${C.i} ${C.i === 1 ? 'combate ganado' : 'combates ganados'} seguidos</p>`
       : `<h3>${at === 0 ? '¡NUEVO RÉCORD!' : 'CONTRARRELOJ'}</h3><p style="font-size:20px">${this.meta[C.p1].display}: los ${C.ladder.length} rivales en ${clock(C.frames)}</p>`;
     const sub = at > 0 ? `<p style="font-size:15px;opacity:.8">Puesto ${at + 1} de la tabla</p>` : '';
     this.chal = null;
@@ -1199,7 +1235,7 @@ class Game {
     const vs = $('#fadeVs'), stp = $('#fadeStep');
     if (vs) vs.textContent = `${this.meta[id1]?.display || id1}  vs  ${this.meta[id2]?.display || id2}`;
     if (stp) stp.textContent = this.mode === 'arcade' && this.arcade ? `COMBATE ${this.arcade.stage + 1} DE ${this.arcade.ladder.length}`
-      : opts.chal && this.chal ? (this.chal.kind === 'survival' ? `SUPERVIVENCIA · COMBATE ${this.chal.i + 1}` : `CONTRARRELOJ · COMBATE ${this.chal.i + 1} DE ${this.chal.ladder.length}`) : opts.online ? `VERSUS ONLINE · ${this.online.names().join('  vs  ')}` : opts.replay ? 'REPETICIÓN' : '';
+      : opts.chal && this.chal ? (this.chal.kind !== 'timeattack' ? `${CHAL_NAMES[this.chal.kind]} · COMBATE ${this.chal.i + 1}` : `CONTRARRELOJ · COMBATE ${this.chal.i + 1} DE ${this.chal.ladder.length}`) : opts.online ? `VERSUS ONLINE · ${this.online.names().join('  vs  ')}` : opts.replay ? 'REPETICIÓN' : '';
     const card = this.loadCard(id1, id2, stageKey);
     this.fade(true);
     await new Promise(r => setTimeout(r, 380));
@@ -1248,6 +1284,9 @@ class Game {
     this.camCtl.normalFrom = det ? this.match.viewN : null; this.ragdolls.drivePos = !det;
     this.rec = det ? new FightRecorder(this.match) : null;
     const [a, b] = this.match.fighters;
+    // (DESAFÍOS: SOLO PATADAS takes away the player's punches, SIN BLOQUEO his guard and his block button)
+    a.inputMask = opts.rule === 'kicks' ? (B1 | B2) : opts.rule === 'noblock' ? BLOCK : 0;
+    a.noGuard = opts.rule === 'noblock';
     a.ctrl = this.p1ctrl;
     if (opts.human2) b.ctrl = this.p2keys;
     else if (opts.training) { b.ctrl = { poll: () => ({ dx: 0, dy: 0, held: 0, pressed: 0 }) }; }
@@ -1537,6 +1576,9 @@ class Game {
   showResults(match, title, sub, buttons, cb) {
     const src = this.highlightFrom(match);
     const btns = buttons.filter(([, act]) => act !== 'hl' || src);
+    // (📤 COMPARTIR VÍDEO, by the play: where the browser can record the game's picture)
+    const hi = btns.findIndex(([, act]) => act === 'hl');
+    if (hi >= 0 && this.canRecordVideo()) btns.splice(hi + 1, 0, ['📤 COMPARTIR VÍDEO', 'share']);
     $('#overlay .panel').innerHTML = `<div class="results">${this.resultsHTML(match, title, sub)}</div><div class="actions">${btns.map(([l, act, pri]) => `<button data-act="${act}" class="${pri ? 'primary' : ''}">${l}</button>`).join('')}</div>`;
     $('#overlay').classList.add('on');
     $('#overlay').onclick = null;
@@ -1544,6 +1586,7 @@ class Game {
     this.hud.show(false);
     this.setupMenu('#overlay .panel .actions', (act) => {
       if (act === 'hl') { this.playHighlight(src, () => this.showResults(match, title, sub, buttons, cb)); return; }
+      if (act === 'share') { this.playHighlight(src, (clip) => this.shareClip(clip, () => this.showResults(match, title, sub, buttons, cb)), { record: true }); return; }
       $('#overlay').classList.remove('on');
       this.menu = null;
       cb(act);
@@ -1566,6 +1609,28 @@ class Game {
     if (e) e.textContent = `${ROSTER.filter(id => p.endings[id]).length} / ${ROSTER.length}`;
     const a = $('#title .menu.extras button[data-act="achievements"] .cont');
     if (a) a.textContent = `${Object.keys(p.ach).length}`;
+    const st = $('#title .menu.extras button[data-act="stats"] .cont');
+    if (st) st.textContent = p.n.fights ? `${p.n.fights} COMBATES` : '';
+  }
+  // ESTADÍSTICAS: the totals, and each fighter's record on this device (the most played first; his favourite victim)
+  showStats() {
+    const p = this.progress.d, n = p.n, F = p.fighters || {};
+    const pct = (a, b) => (b ? Math.round((100 * a) / b) : 0);
+    const tot = `<div class="stotal"><span><b>${n.fights}</b>COMBATES</span><span><b>${n.wins}</b>VICTORIAS</span><span><b>${pct(n.wins, n.fights)}%</b>GANADOS</span>`
+      + `<span><b>${n.kos}</b>K.O.</span><span><b>${n.hits}</b>GOLPES</span><span><b>${Object.keys(p.ach).length}</b>LOGROS</span></div>`;
+    const ids = ROSTER.slice().sort((a, b) => (F[b]?.fights || 0) - (F[a]?.fights || 0));
+    const cards = ids.map((id) => {
+      const s = F[id], name = this.meta[id]?.display || id;
+      if (!s || !s.fights) return `<div class="fst none"><img src="${this.portraits[id]}" alt=""><b>${name}</b><small>Sin combates todavía</small></div>`;
+      const fav = Object.entries(s.beat || {}).sort((a, b) => b[1] - a[1])[0];
+      const favT = fav ? `<span>Su víctima favorita: <b>${this.meta[fav[0]]?.display || fav[0]}</b> (${fav[1]})</span>` : '';
+      return `<div class="fst"><img src="${this.portraits[id]}" alt=""><b>${name}<em>${pct(s.wins, s.fights)}% DE VICTORIAS</em></b>`
+        + `<div class="wb"><i style="width:${pct(s.wins, s.fights)}%"></i></div>`
+        + `<small><span><b>${s.fights}</b> combates</span><span><b>${s.wins}</b> victorias</span><span><b>${s.kos}</b> K.O.</span><span><b>${s.punetality}</b> Puñetality</span>`
+        + `<span><b>${s.combo}</b> mejor combo</span><span><b>${s.perfects}</b> perfectos</span><span><b>${s.throws}</b> agarres</span><span><b>${s.parries}</b> paradas</span>${favT}</small></div>`;
+    }).join('');
+    this.showOverlay(`<h3>ESTADÍSTICAS</h3>${tot}<div class="fstats">${cards}</div><p style="font-size:13px;opacity:.6;margin-top:8px">Se cuentan los combates que juegas en este dispositivo (arcade, versus, desafíos y online), con el luchador que manejas.</p>`,
+      () => this.backToExtras(), null, { ok: 'VOLVER' });
   }
   showAchievements() {
     this.showOverlay(`<div class="achwrap">${this.progress.listHTML()}</div>`, () => this.backToExtras(), null, { ok: 'VOLVER' });
@@ -1646,7 +1711,7 @@ class Game {
   // (online: from the first frame), fast-forwarded quietly to the moment and shown in slow motion with the fight's
   // own camera, effects and sounds; a tap or a key ends it early. src: { ids, spec, snap | packed | null, match, from,
   // to, ctrl(i), label }
-  playHighlight(src, onEnd) {
+  playHighlight(src, onEnd, opts = {}) {
     if (!src) { onEnd(); return; }
     $('#overlay').classList.remove('on');
     this.menu = null;
@@ -1669,7 +1734,7 @@ class Game {
     m.fighters.forEach((f, i) => { f.ctrl = src.ctrl(i).bind(m); });
     this.match = m;
     this.ragdolls.drivePos = false; // (as in the fight it shows: see startFight)
-    this.hl = { m, fac, src, onEnd, phase: 'ff' };
+    this.hl = { m, fac, src, onEnd, phase: 'ff', record: !!opts.record };
     this.state = 'highlight';
     this.acc = 0;
     this.hud.show(false);
@@ -1697,6 +1762,7 @@ class Game {
       this.progress?.noteHighlight();
       this.audio.music(STAGES[this.stageKey].music);
       this.fade(false);
+      if (h.record) this.startClip(h);
       return 1;
     }
     this.acc += dt * HL_SPEED * (m.slowmo > 0 ? SLOWMO : 1);
@@ -1716,7 +1782,59 @@ class Game {
     $('#hlTag').classList.remove('on');
     this.fade(false);
     this.hud.show(false);
-    h.onEnd();
+    // (recorded: the clip once the recorder has handed over its last piece)
+    if (h.rec) {
+      const done = () => { try { h.audioDest && this.audio.master?.disconnect(h.audioDest); } catch (e) { /* gone */ } h.onEnd(h.chunks.length ? new Blob(h.chunks, { type: h.type }) : null); };
+      h.rec.onstop = done;
+      try { h.rec.stop(); } catch (e) { done(); }
+      return;
+    }
+    h.onEnd(h.record ? null : undefined);
+  }
+
+  // ------------------------------------------------------------------ the play as a video (📤 COMPARTIR VÍDEO)
+  // The play shown again, recorded as it plays: the game's picture (the canvas, 30 frames a second) and its sound (the
+  // mix before the screen's compressor); MP4 where the browser records it (Safari, recent Chrome), WebM elsewhere. Then
+  // shared (the phone's share sheet: WhatsApp...) or saved
+  canRecordVideo() { return typeof MediaRecorder !== 'undefined' && !!this.canvas.captureStream; }
+  videoType() {
+    for (const t of ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm']) if (MediaRecorder.isTypeSupported?.(t)) return t;
+    return '';
+  }
+  startClip(h) {
+    try {
+      const stream = this.canvas.captureStream(30), type = this.videoType();
+      const A = this.audio;
+      if (A.ctx && A.master) {
+        const dest = A.ctx.createMediaStreamDestination();
+        A.master.connect(dest); h.audioDest = dest;
+        for (const t of dest.stream.getAudioTracks()) stream.addTrack(t);
+      }
+      const rec = new MediaRecorder(stream, type ? { mimeType: type, videoBitsPerSecond: 5e6 } : {});
+      h.chunks = []; h.type = rec.mimeType || type || 'video/webm';
+      rec.ondataavailable = (e) => { if (e.data?.size) h.chunks.push(e.data); };
+      rec.start(250);
+      h.rec = rec;
+    } catch (e) { console.warn('clip:', e.message); h.rec = null; }
+  }
+  shareClip(blob, back) {
+    if (!blob || !blob.size) {
+      this.showOverlay('<h3>NO SE PUDO GRABAR</h3><p style="font-size:17px">Este navegador no deja grabar la jugada. Prueba con Chrome o con Safari actualizados.</p>', back, null, { ok: 'VOLVER' });
+      return;
+    }
+    const ext = /mp4/.test(blob.type) ? 'mp4' : 'webm', name = `jugada-punos-de-barrio.${ext}`;
+    const file = new File([blob], name, { type: blob.type.split(';')[0] });
+    const url = URL.createObjectURL(blob);
+    let canShare = false;
+    try { canShare = !!navigator.canShare?.({ files: [file] }); } catch (e) { canShare = false; }
+    const save = () => { const a = document.createElement('a'); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove(); };
+    const leave = () => { setTimeout(() => URL.revokeObjectURL(url), 60000); back(); };
+    this.showOverlay(`<h3>TU JUGADA</h3><video src="${url}" controls playsinline muted loop autoplay style="display:block;margin:0 auto;max-width:100%;max-height:44vh;border:1px solid #3a3446"></video>`
+      + `<p class="note" style="margin-top:8px">${canShare ? 'COMPARTIR abre las apps del móvil (WhatsApp, Telegram…).' : 'Se guarda en tus descargas.'} ${(blob.size / 1e6).toFixed(1)} MB · ${ext.toUpperCase()}</p>`,
+    () => {
+      if (canShare) navigator.share({ files: [file], title: 'Puños de Barrio', text: '¡Mira mi jugada en Puños de Barrio!' }).catch(() => {}).finally(leave);
+      else { save(); leave(); }
+    }, leave, { ok: canShare ? '📤 COMPARTIR' : '⬇ DESCARGAR', back: 'VOLVER' });
   }
 
   showOverlay(html, onOk, onBack, labels = {}) {
@@ -1820,6 +1938,7 @@ class Game {
     this.showOverlay(`<h3>OPCIONES</h3><div class="opts"><div>
       <h4>GENERAL</h4>
       <div class="row"><span>Calidad gráfica</span>${sel('optQ', Object.entries(QN), this.autoQ ? 'auto' : this.quality)}</div>
+      <div class="row"><span>Ahorro de batería</span>${sel('optSav', [[0, 'No'], [1, 'Sí (30 fps)']], this.prefs.saver ? 1 : 0)}</div>
       <div class="row"><span>Música</span><input id="optM" type="range" min="0" max="1" step="0.05" value="${this.audio.vol.music}"></div>
       <div class="row"><span>Efectos</span><input id="optS" type="range" min="0" max="1" step="0.05" value="${this.audio.vol.sfx}"></div>
       <div class="row"><span>Voces</span><input id="optV" type="range" min="0" max="1" step="0.05" value="${this.audio.vol.voice}"></div>
@@ -1839,12 +1958,13 @@ class Game {
       <div class="row"><span>Destellos</span>${sel('optFl', [[1, 'Normales'], [0.35, 'Suaves']], this.prefs.flash)}</div>
       <div class="row"><span>Puñetality</span>${sel('optFat', [[1, 'Activados'], [0, 'Desactivados']], this.prefs.fatal === false ? 0 : 1)}</div>
       </div></div>
-      <p class="note">Un cambio de calidad gráfica recarga el juego.</p>
+      <p class="note">Un cambio de calidad gráfica o del ahorro de batería recarga el juego. El ahorro de batería dibuja 30 imágenes por segundo, a la resolución de la pantalla y sin algunos efectos: el móvil se calienta menos y la batería dura más.</p>
       <p class="note">Música: Kevin MacLeod (incompetech.com) · Público: Gregor Quendel · licencia CC BY 4.0 · Gritos: HaelDB, VoiceBosch, PlumpDev y SkyRae (OpenGameArt) · Voces: Piper (davefx; Sharvard, CC BY 3.0) · Golpes, pasos y ambiente (CC0): Kenney, artisticdude, IgnasD y Kresiek The Furry</p>`, () => {
       const T = this.touch;
       T.opt = { ...T.opt, show: $('#optTs').value, size: +$('#optTz').value, opacity: +$('#optTo').value, stick: $('#optTk').value, haptics: $('#optTh').value === '1', specials: $('#optTsp').value === '1' };
       saveTouchPrefs(T.opt);
-      this.prefs = { subs: $('#optSub').value === '1', shake: +$('#optShk').value, flash: +$('#optFl').value, fatal: $('#optFat').value === '1' };
+      const saver = $('#optSav').value === '1';
+      this.prefs = { subs: $('#optSub').value === '1', shake: +$('#optShk').value, flash: +$('#optFl').value, fatal: $('#optFat').value === '1', saver };
       // (a fight under way, off line: the change counts from now on)
       if (this.match?.humans && !this.online.inFight) { this.match.humans = this.fatalHumans(this.fightOpts || {}); this.match.cpuFatal = this.prefs.fatal !== false && !this.fightOpts?.demo && !this.fightOpts?.training; }
       lsSet('pdb_prefs', JSON.stringify(this.prefs));
@@ -1854,13 +1974,14 @@ class Game {
       this.saveAudioPrefs();
       const nq = $('#optQ')?.value;
       if (nq && nq !== (this.autoQ ? 'auto' : this.quality)) { lsSet('pdb_quality', nq); location.reload(); return; }
+      if (saver !== this.saver) { location.reload(); return; }
       this.toTitle();
     }, () => { this.saveAudioPrefs(); this.toTitle(); }, { ok: 'GUARDAR', back: 'VOLVER' });
     $('#optM').oninput = (e) => { this.audio.vol.music = +e.target.value; if (this.audio.musicBus) this.audio.musicBus.gain.value = +e.target.value; };
     $('#optS').oninput = (e) => { this.audio.vol.sfx = +e.target.value; if (this.audio.sfxBus) this.audio.sfxBus.gain.value = +e.target.value; };
     $('#optV').oninput = (e) => { this.audio.vol.voice = +e.target.value; if (this.audio.voiceBus) this.audio.voiceBus.gain.value = +e.target.value; };
     if ($('#optFs')) $('#optFs').onclick = () => toggleFullscreen();
-    const FORM = ['optQ', 'optTs', 'optTz', 'optTo', 'optTk', 'optTh', 'optTsp', 'optSub', 'optShk', 'optFl', 'optFat'];
+    const FORM = ['optQ', 'optSav', 'optTs', 'optTz', 'optTo', 'optTk', 'optTh', 'optTsp', 'optSub', 'optShk', 'optFl', 'optFat'];
     for (const id of FORM) if (keep?.[id] != null && $('#' + id)) $('#' + id).value = keep[id];
     $('#optCtl').onclick = (e) => {
       e.stopPropagation(); this.audio.play('uiok');
@@ -1899,6 +2020,8 @@ class Game {
     if (window.__stopAfterNext) { window.__stopped = true; }
     else requestAnimationFrame(() => this.loop());
     const now = performance.now();
+    // (AHORRO DE BATERÍA: one screen frame in two at 60 Hz; the simulation keeps its time, two steps a frame)
+    if (this.saver && now - this.last < 1000 / 30 - 3) return;
     let dt = Math.min(0.1, (now - this.last) / 1000);
     // (the online session gets the time that really went by, up to half a second: a phone that was stuck a moment
     // catches its frames up instead of making the other phone wait for them)
@@ -2074,7 +2197,7 @@ class Game {
       if (on) {
         const best = this.records.best(C.kind);
         const txt = C.kind === 'timeattack' ? `⏱ ${clock(C.frames + (m.fightFrames || 0))}${best ? `<small>RÉCORD ${clock(best.frames)}</small>` : ''}`
-          : `${C.i} ${C.i === 1 ? 'VICTORIA' : 'VICTORIAS'}${best ? `<small>RÉCORD ${best.n}</small>` : ''}`;
+          : `${C.i} ${C.i === 1 ? 'VICTORIA' : 'VICTORIAS'}${best ? `<small>RÉCORD ${best.n}</small>` : ''}${C.kind === 'kicks' ? '<small>SOLO PATADAS: SIN PUÑOS</small>' : C.kind === 'noblock' ? '<small>SIN BLOQUEO: ESQUIVA</small>' : ''}`;
         if (txt !== this._chalTxt) { this._chalTxt = txt; el.innerHTML = txt; }
       }
     }
@@ -2152,6 +2275,9 @@ class Game {
     const on = !!W && this.state === 'fight' && !this.replaying && m.pt > FATAL_FROM && m.canFatal(W) && this.prefs?.fatal !== false && (!this.online.inFight || this.online.local === W.index);
     if (on !== !!this._fatalOn) {
       this._fatalOn = on; b.classList.toggle('on', on); this.fatalMark?.classList.toggle('on', on);
+      // (the move made ready in the background while the button is up; dropped if the win screen ends without it)
+      if (on) this.fatal.prewarm(m);
+      else if (m?.phase !== 'fatal') this.fatal.dropPrewarm();
       if (on) {
         // whom to finish, and how: TOCA AQUÍ on a phone, the winner's own up key + a punch or kick otherwise
         const L = W.opp, who = b.querySelector('.who b'), h = b.querySelector('.h');

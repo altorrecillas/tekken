@@ -70,7 +70,7 @@ def roles(fighters):
         base = f'assets/chars/{f}/'
         for p in meta['parts']:
             mat = p.get('mat') or {}
-            for key, role in (('map', 'color'), ('normalMap', 'normal'), ('roughMap', 'rough'), ('emissiveMap', 'color')):
+            for key, role in (('map', 'color'), ('normalMap', 'normal'), ('roughMap', 'rough'), ('metalMap', 'rough'), ('emissiveMap', 'color')):
                 name = mat.get(key)
                 if not isinstance(name, str) or os.path.basename(name) in SKIP:
                     continue

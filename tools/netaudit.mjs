@@ -10,6 +10,9 @@ const b = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-un
 const p = await b.newPage({ viewport: { width: 640, height: 360 } });
 const errs = []; p.on('pageerror', e => errs.push(e.message));
 await p.goto(`http://127.0.0.1:${PORT}/index.html?frames=0&q=low&nodynres=1`, { timeout: 240000 });
+// (the boot: until the loading screen goes and the title is up; then what the title loads behind it, its two fighters)
+await p.waitForFunction(() => window.__game?.state === 'title' && !document.querySelector('#loading.on'), null, { timeout: 600000, polling: 100 });
+phase = 'title';
 await p.waitForFunction('window.__ready===true', null, { timeout: 600000, polling: 500 });
 phase = 'background';
 await p.waitForTimeout(25000); // background roster prefetch
@@ -22,7 +25,12 @@ for (const [a, bb, st] of [['alejandro', 'aleix', 'street'], ['camilo', 'rafa', 
 await b.close(); srv.close();
 const sum = (ph) => [...served.values()].filter(v => !ph || v.phase === ph).reduce((a, v) => a + v.bytes, 0);
 console.log('boot (to interactive title) MB', (sum('boot') / 1e6).toFixed(1), ' files', [...served.values()].filter(v => v.phase === 'boot').length);
+console.log('behind the title (its fighters) MB', (sum('title') / 1e6).toFixed(1), ' files', [...served.values()].filter(v => v.phase === 'title').length);
 console.log('background prefetch MB', (sum('background') / 1e6).toFixed(1));
+// the boot by folder
+const byDir = {};
+for (const [u, v] of served) if (v.phase === 'boot') { const k = u.split('/').slice(0, u.startsWith('/assets/') ? 4 : 3).join('/'); byDir[k] = (byDir[k] || 0) + v.bytes; }
+console.log('boot by folder:'); for (const [k, b] of Object.entries(byDir).sort((x, y) => y[1] - x[1]).slice(0, 25)) console.log('  ', (b / 1e6).toFixed(2), k);
 console.log('first fights MB', (sum('fights') / 1e6).toFixed(1));
 console.log('404:', [...served.entries()].filter(([u, v]) => v.status === 404).map(([u]) => u).join(' ') || 'none');
 console.log('errors:', errs.join(' | ') || 'none');
@@ -32,5 +40,5 @@ walk('assets');
 const unused = all.filter(([f]) => !served.has('/' + f)).sort((x, y) => y[1] - x[1]);
 console.log('never requested:', (unused.reduce((a, [, s]) => a + s, 0) / 1e6).toFixed(1), 'MB in', unused.length, 'files');
 for (const [f, s] of unused) console.log('  ', (s / 1e6).toFixed(2), f);
-const top = [...served.entries()].filter(([u, v]) => v.phase === 'boot').sort((x, y) => y[1].bytes - x[1].bytes).slice(0, 12);
+const top = [...served.entries()].filter(([u, v]) => v.phase === 'boot').sort((x, y) => y[1].bytes - x[1].bytes).slice(0, 30);
 console.log('largest boot files:'); for (const [u, v] of top) console.log('  ', (v.bytes / 1e6).toFixed(2), u);

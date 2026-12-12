@@ -9,13 +9,17 @@
 // Twist values for a target roll: roll changes about 57 degrees per radian of twist (+ pronates: the palm turns down).
 import fs from 'fs';
 const GAME = process.env.GAME_ROOT || decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
 globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalThis.document = { createElement: () => ({ getContext: () => null }) };
 const THREE = await import('three');
 const { buildCharacter } = await import(GAME + '/js/charloader.js');
 const { Match } = await import(GAME + '/js/fight/match.js');
-const ids = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : ['alejandro', 'aleix', 'camilo', 'dani', 'noemi', 'rafa', 'zapponi'];
+const ids = process.argv[2] && process.argv[2] !== 'all' ? process.argv[2].split(',') : ['alejandro', 'aleix', 'camilo', 'dani', 'noemi', 'rafa', 'zapponi', 'olsi'].filter(HAS);
 const onlyMoves = process.argv[3] ? new Set(process.argv[3].split(',')) : null;
-const load = (id) => { const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`)); const b = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`); return { id, base: '', meta, bin: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+const load = (id) => { const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`)); const b = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`); return { id, base: '', meta, bin: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
 const mat = () => new THREE.MeshBasicMaterial();
 class Dummy { poll() { return { dx: 0, dy: 0, held: 0, pressed: 0 }; } }
 const game = {

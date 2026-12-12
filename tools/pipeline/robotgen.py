@@ -7,7 +7,12 @@ body with a thick edge, its panel seams and rivets laid out in 3D so they run on
 faceplate for a head (dark eye sockets, red eyes that glow, a grille for a mouth, vents on the cheeks, an audio module
 for each ear) under a skull cap, and "RyC" stamped in relief on the chest plate.
 
-usage: python3 robotgen.py [--debug]   (writes assets/chars/orion; GAME_DIR overrides; needs the MakeHuman data next to
+A themed costume (ROBOT_THEME=tecnico, built into a scratch GAME_DIR, its plates taken by costumepart.py): the alarm
+technician, grey plates with safety-yellow ones (shoulders, forearms, knees, shins, boots), black-and-yellow hazard
+stripes at the wrists, TAMPER warning labels on the thighs and on the back, the RyC emblem and the lights set into the
+plates amber; the yellow is paint, not metal (metal_m.jpg: the plates' metalness).
+
+usage: [ROBOT_THEME=tecnico] python3 robotgen.py [--debug]   (writes assets/chars/orion; GAME_DIR overrides; needs the MakeHuman data next to
        the pipeline, as buildchar.py does)"""
 import os, sys
 import numpy as np
@@ -26,6 +31,11 @@ MODS = {'measure/measure-upperarm-length': 0.5, 'torso/torso-vshape': 0.6, 'tors
 NB = 13380      # body vertices of the base mesh
 TW = 2048       # body texture size
 rng = np.random.default_rng(1980)
+THEME = os.environ.get('ROBOT_THEME', '')
+# the lights' colours: the emblem's letters (core and glow), its frame, the strips set into the plates
+NEON = dict(letters=(1.0, 0.35, 0.65), core=(1.0, 0.85, 0.93), frame=(0.6, 0.95, 1.0), strip=(0.75, 0.95, 1.0), glow=(0.0, 0.85, 1.0), pink=(1.0, 0.1, 0.55))
+if THEME == 'tecnico':
+    NEON = dict(letters=(1.0, 0.72, 0.1), core=(1.0, 0.95, 0.8), frame=(1.0, 0.6, 0.05), strip=(1.0, 0.85, 0.5), glow=(1.0, 0.5, 0.02), pink=(1.0, 0.62, 0.05))
 
 
 def smooth_normals(N, tris, n, iters=6):
@@ -223,6 +233,34 @@ def text_mask(text, w=900, h=320, font=cv2.FONT_HERSHEY_DUPLEX):
     return c.astype(np.float32) / 255
 
 
+def label_img(lines, w, h, fg=(0.03, 0.03, 0.03), bg=(0.97, 0.76, 0.06), border=True, warn=False):
+    """A warning label (RGB and its alpha, floats): text lines on a coloured field, a black border, a warning triangle"""
+    a = np.zeros((h, w), np.float32)
+    cv2.rectangle(a, (4, 4), (w - 5, h - 5), 1.0, -1, cv2.LINE_AA)
+    ink = np.zeros((h, w), np.float32)
+    if border:
+        cv2.rectangle(ink, (10, 10), (w - 11, h - 11), 1.0, max(4, h // 28), cv2.LINE_AA)
+    x0 = 0
+    if warn:
+        t = int(h * 0.62); cx, cy = int(h * 0.55), h // 2
+        tri = np.array([[cx, cy - t // 2], [cx + t // 2, cy + t // 2 - 4], [cx - t // 2, cy + t // 2 - 4]], np.int32)
+        cv2.fillPoly(ink, [tri], 1.0, cv2.LINE_AA)
+        cv2.fillPoly(ink, [((tri - [cx, cy]) * 0.6 + [cx, cy + t * 0.06]).astype(np.int32)], 0.0, cv2.LINE_AA)
+        cv2.line(ink, (cx, cy - t // 6), (cx, cy + t // 8), 1.0, max(3, t // 9), cv2.LINE_AA)
+        cv2.circle(ink, (cx, cy + t // 4), max(2, t // 14), 1.0, -1, cv2.LINE_AA)
+        x0 = int(h * 1.0)
+    hs = [0.62] if len(lines) == 1 else [0.48, 0.3]
+    y = 0.08 * h
+    for ln, k in zip(lines, hs):
+        lh = int(h * k)
+        m = text_mask(ln, w - x0 - 20, lh, cv2.FONT_HERSHEY_DUPLEX)
+        yy = int(y + (h * (0.84 if len(lines) == 1 else 0.42) - lh) / 2) if len(lines) == 1 else int(y)
+        ink[yy:yy + lh, x0 + 10:x0 + 10 + m.shape[1]] = np.maximum(ink[yy:yy + lh, x0 + 10:x0 + 10 + m.shape[1]], m)
+        y += lh + 0.04 * h
+    rgb = np.array(bg, np.float32)[None, None] * (1 - ink[..., None]) + np.array(fg, np.float32)[None, None] * ink[..., None]
+    return rgb, a, ink
+
+
 def build(debug=False):
     out = os.path.join(GAME, 'assets/chars', PID)
     os.makedirs(out, exist_ok=True)
@@ -390,6 +428,14 @@ def build(debug=False):
     big = cv2.resize(cv2.GaussianBlur(rng.random((64, 64)).astype(np.float32), (0, 0), 2), (TW, TW), interpolation=cv2.INTER_CUBIC)
     alb = base[None, None] * (0.95 + 0.018 * brush[..., None] + 0.07 * (big[..., None] - 0.5))
     pl = tp >= 0
+    metal = np.ones((TW, TW), np.float32)
+    if THEME == 'tecnico':
+        # gunmetal grey plates, the safety-yellow ones painted (a thin glossy paint over the metal: metalness 0.12)
+        idx_ = {p[0]: i for i, p in enumerate(plates)}
+        yel = np.isin(tp, [i for n, i in idx_.items() if n.startswith(('shoulder', 'farm', 'knee', 'shin', 'boot'))])
+        tone = 0.95 + 0.01 * brush[..., None] + 0.05 * (big[..., None] - 0.5)
+        alb = np.where(yel[..., None], np.array([0.96, 0.74, 0.05], np.float32)[None, None], np.array([0.4, 0.41, 0.43], np.float32)[None, None]) * tone
+        metal = np.where(yel, 0.12, 0.8).astype(np.float32)
     # distance inside each plate's outline (texels), for the chamfer and the grime
     edge_d = np.zeros((TW, TW), np.float32)
     for i in range(len(plates)):
@@ -459,8 +505,9 @@ def build(debug=False):
         dark = np.array([0.03, 0.03, 0.035], np.float32)
         alb = alb * (1 - Fw[..., None] * 0.92) + dark[None, None] * Fw[..., None] * 0.92
         core = np.clip((Tw - 0.55) / 0.45, 0, 1)
-        alb = alb * (1 - Tw[..., None]) + (np.array([1.0, 0.35, 0.65], np.float32) * (1 - core[..., None]) + np.array([1.0, 0.85, 0.93], np.float32) * core[..., None]) * Tw[..., None]
-        alb = alb * (1 - Rw[..., None]) + np.array([0.6, 0.95, 1.0], np.float32)[None, None] * Rw[..., None]
+        alb = alb * (1 - Tw[..., None]) + (np.array(NEON['letters'], np.float32) * (1 - core[..., None]) + np.array(NEON['core'], np.float32) * core[..., None]) * Tw[..., None]
+        alb = alb * (1 - Rw[..., None]) + np.array(NEON['frame'], np.float32)[None, None] * Rw[..., None]
+        metal = metal * (1 - Fw) + 0.3 * Fw
         rough = rough * (1 - Fw) + 0.6 * Fw
         rough = rough * (1 - Tw) + 0.1 * Tw
         hgt = hgt - Fw * 0.8 + cv2.GaussianBlur(Tw, (0, 0), 1.5) * 1.2
@@ -487,10 +534,10 @@ def build(debug=False):
     if logo_em is not None:
         neon *= 1 - np.clip(cv2.GaussianBlur(logo_em[3], (0, 0), 3) * 2.5, 0, 1)
     glow = cv2.GaussianBlur(neon, (0, 0), 2.5)
-    alb = alb * (1 - neon[..., None] * 0.6) + np.array([0.75, 0.95, 1.0], np.float32)[None, None] * neon[..., None] * 0.6
+    alb = alb * (1 - neon[..., None] * 0.6) + np.array(NEON['strip'], np.float32)[None, None] * neon[..., None] * 0.6
     rough = rough * (1 - neon) + 0.1 * neon
     em = np.clip(neon + glow * 0.5, 0, 1)
-    cyan = np.array([0.0, 0.85, 1.0], np.float32); pink = np.array([1.0, 0.1, 0.55], np.float32)
+    cyan = np.array(NEON['glow'], np.float32); pink = np.array(NEON['pink'], np.float32)
     emc = em[..., None] * cyan[None, None]
     if logo_em is not None:
         Tw_, Gw_, Rw_, _ = logo_em
@@ -499,6 +546,69 @@ def build(debug=False):
         emc = np.maximum(emc, np.clip((Tw_ - 0.6) / 0.4, 0, 1)[..., None] * np.array([1.0, 0.7, 0.85], np.float32)[None, None])
     cv2.imwrite(os.path.join(out, 'metal_e.jpg'), np.clip(dilate_fill(emc, valid, 6)[..., ::-1] * 255, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 92])
     # (outside the plates: the undersuit; padding round the islands for the mip levels)
+    if THEME == 'tecnico':
+        # stamped onto a plate: an image (RGB, alpha) laid square to the body at a point, facing `out`, its +u along
+        # `right` and its up along +y (the texture's directions there found from its 3D positions, as for the emblem)
+        def stamp(mask, c, out, right, Wt, Ht, rgb, al):
+            c = np.asarray(c, np.float32); out = np.asarray(out, np.float32); right = np.asarray(right, np.float32)
+            up = np.array([0, 1, 0], np.float32)
+            d = P - c
+            perp = d - (d @ out)[..., None] * out
+            # (a point well inside the plate's island: its neighbours on the texture are its neighbours on the body)
+            inner = cv2.erode(mask.astype(np.uint8), np.ones((17, 17), np.uint8)) > 0
+            cand = np.argwhere(inner & (np.linalg.norm(perp, axis=2) < 0.18))
+            if not len(cand):
+                print('  (label: no room on the plate)'); return
+            py0, px0 = cand[np.argmax(P[cand[:, 0], cand[:, 1]] @ out)]
+            wy, wx = np.mgrid[-8:9, -8:9]
+            yy_, xx_ = np.clip(py0 + wy, 0, TW - 1), np.clip(px0 + wx, 0, TW - 1)
+            ok = mask[yy_, xx_]
+            Aw = np.stack([wx[ok], wy[ok], np.ones(ok.sum())], 1).astype(np.float64)
+            sol = np.linalg.lstsq(Aw, P[yy_[ok], xx_[ok]].astype(np.float64), rcond=None)[0]
+            J3 = sol[:2].T                                                  # world (3) per texel (x, y)
+            Ji = np.linalg.inv(np.stack([right @ J3, up @ J3]))
+            chh, cw = al.shape
+            A_ = np.zeros((2, 3), np.float64)
+            A_[:, 0] = Ji @ [Wt / cw, 0]; A_[:, 1] = Ji @ [0, -Ht / chh]
+            A_[:, 2] = [px0, py0] - A_[:, 0] * cw / 2 - A_[:, 1] * chh / 2
+            wrp = lambda im: cv2.warpAffine(im, A_, (TW, TW), flags=cv2.INTER_LINEAR, borderValue=0)
+            aw = wrp(al) * mask
+            rw = np.dstack([wrp(np.ascontiguousarray(rgb[..., i])) for i in range(3)])
+            return aw, rw
+        nonlocal_alb = [alb, rough, hgt, metal]
+
+        def put(res, paint=True):
+            if res is None:
+                return
+            aw, rw = res
+            nonlocal_alb[0] = nonlocal_alb[0] * (1 - aw[..., None]) + rw * aw[..., None]
+            nonlocal_alb[1] = nonlocal_alb[1] * (1 - aw) + 0.42 * aw
+            nonlocal_alb[2] = nonlocal_alb[2] + cv2.GaussianBlur(aw, (0, 0), 1.0) * 0.25
+            nonlocal_alb[3] = nonlocal_alb[3] * (1 - aw) + 0.08 * aw
+        idx_ = {p[0]: i for i, p in enumerate(plates)}
+        on_ = lambda nm: tp == idx_[nm]
+        # TAMPER on each thigh's front, and on the back with NO MANIPULAR under it
+        rgb, al, _ = label_img(['TAMPER'], 640, 220, warn=True)
+        for s_, sg in (('L', 1), ('R', -1)):
+            Hh = J[f'upperleg01.{s_}']['head']; K = J[f'lowerleg01.{s_}']['head']
+            put(stamp(on_(f'thigh{s_}'), (Hh[0] * 0.55 + K[0] * 0.45, Hh[1] * 0.5 + K[1] * 0.5 + 0.1, 0), (0, 0, 1), (1, 0, 0), 1.25, 0.43, rgb, al))
+        # (the back's texture is split down the spine: one label over each shoulder blade, each on its own half)
+        rgb, al, _ = label_img(['TAMPER', 'NO MANIPULAR'], 900, 380, warn=True)
+        for sg in (1, -1):
+            put(stamp(on_('back'), (sg * 0.72, jy('spine02') + 0.4, 0), (0, 0, -1), (-1, 0, 0), 1.25, 0.53, rgb, al))
+        alb, rough, hgt, metal = nonlocal_alb
+        # black-and-yellow hazard stripes round each forearm by the wrist
+        for s_, sg in (('L', 1), ('R', -1)):
+            Wr = J[f'wrist.{s_}']['head']; E = J[f'lowerarm01.{s_}']['head']
+            ax = (Wr - E) / np.linalg.norm(Wr - E)
+            e1 = np.cross(ax, [0, 1.0, 0]); e1 /= np.linalg.norm(e1); e2 = np.cross(ax, e1)
+            d = P - Wr
+            along = -(d @ ax)
+            band = on_(f'farm{s_}') & (along < 0.95)
+            ang = np.arctan2(d @ e2, d @ e1)
+            # (helical: diagonal across the forearm, three of each colour round it)
+            st = (np.mod(along / 0.2 + ang * 3 / (2 * np.pi), 1.0) < 0.5) & band
+            alb = np.where(st[..., None], np.array([0.035, 0.035, 0.04], np.float32)[None, None], alb)
     metal_valid = pl
     alb_p = dilate_fill(alb, metal_valid & valid, 12)
     syn_p = dilate_fill(syn, valid, 12)
@@ -507,6 +617,9 @@ def build(debug=False):
     cv2.imwrite(os.path.join(out, 'metal.jpg'), np.clip(alb_p[..., ::-1] * 255, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
     cv2.imwrite(os.path.join(out, 'metal_n.jpg'), normal_from_height(cv2.GaussianBlur(hg_p, (0, 0), 0.9), 2.2), [cv2.IMWRITE_JPEG_QUALITY, 90])
     cv2.imwrite(os.path.join(out, 'metal_r.jpg'), np.clip(rgh_p * 255, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
+    if THEME:
+        mt_p = dilate_fill(np.dstack([metal] * 3), metal_valid & valid, 12)[..., 0]
+        cv2.imwrite(os.path.join(out, 'metal_m.jpg'), np.clip(mt_p * 255, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
     cv2.imwrite(os.path.join(out, 'synth.jpg'), np.clip(syn_p[..., ::-1] * 255, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 90])
     cv2.imwrite(os.path.join(out, 'synth_n.jpg'), normal_from_height(syn_h.astype(np.float32), 1.6), [cv2.IMWRITE_JPEG_QUALITY, 90])
 
@@ -622,7 +735,8 @@ def build(debug=False):
     off_ = np.cumsum([0] + [len(a[0]) for a in allp])[:-1]
     Tp = np.concatenate([a[3] + o for a, o in zip(allp, off_)])
     psi, psw = M.top4(Wp_)
-    ex.add_part('armor', to_m(Pp, ground), Np, UVp, psi, psw, Tp.ravel(), dict(type='metal', map='metal.jpg', normalMap='metal_n.jpg', roughMap='metal_r.jpg', emissiveMap='metal_e.jpg', emissive=[1.0, 1.0, 1.0], emissiveIntensity=2.2))
+    ex.add_part('armor', to_m(Pp, ground), Np, UVp, psi, psw, Tp.ravel(), dict(type='metal', map='metal.jpg', normalMap='metal_n.jpg', roughMap='metal_r.jpg', emissiveMap='metal_e.jpg', emissive=[1.0, 1.0, 1.0], emissiveIntensity=2.2,
+                                                                         **(dict(metalMap='metal_m.jpg') if THEME else {})))
     print('  armor', len(Pp), 'verts', len(Tp), 'tris')
     sf = np.full(len(V), -1.0); sf[:NB] = soft(skull_f, 2)
     r = plate_mesh(sf, 0.05, V, Ns, tris[head_tris], tuv[head_tris], head_uv(VT), W, rim=0.85)

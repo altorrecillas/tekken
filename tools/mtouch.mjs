@@ -29,7 +29,8 @@ check('touch controls hidden on title', await p.evaluate(`!document.querySelecto
 // VERSUS: a submenu (2 players on this screen needs a gamepad on a touch screen; online on two phones)
 await tapSel('#title .menu button[data-act=vsmenu]');
 await wait(500);
-check('VERSUS opens its submenu, 2 players marked as needing a gamepad', await p.evaluate(`!document.querySelector('#title .menu.vs').hidden && document.querySelector('#title .menu.main').hidden && document.querySelector('#title .menu.vs [data-act=versus]').classList.contains('off') && /MANDO/.test(document.querySelector('#title .menu.vs [data-act=versus]').textContent)`));
+// (MISMA PANTALLA needs a second controller: on a touch-only phone it is hidden, 2 JUGADORES is the way)
+check('VERSUS opens its submenu, same-screen versus hidden without a gamepad', await p.evaluate(`!document.querySelector('#title .menu.vs').hidden && document.querySelector('#title .menu.main').hidden && document.querySelector('#title .menu.vs [data-act=versus]').hidden && !document.querySelector('#title .menu.vs [data-act=duo]').hidden`));
 await tapSel('#title .menu.vs button[data-act=back]');
 await wait(500);
 check('VOLVER goes back to the main menu', await p.evaluate(`!document.querySelector('#title .menu.main').hidden && document.querySelector('#title .menu.vs').hidden`));
@@ -88,7 +89,9 @@ const [ax, ay] = await tb(1), [cx2, cy2] = await tb(2);
 await touch('touchStart', [[(ax + cx2) / 2, (ay + cy2) / 2, 3]]); await wait(90); await touch('touchEnd', []);
 await wait(80); d = await dbg();
 check('chord 1+2 -> lariat', d.f[0].mv === 'lariat', `(mv ${d.f[0].mv})`);
-await wait(1200);
+// (wait for the lariat to end in simulated time: with software GL a second of wall time can be a few frames)
+await p.waitForFunction(`JSON.parse(window.__debug()).f[0].st !== 'move'`, null, { timeout: 120000, polling: 100 });
+await wait(300);
 // stick down-forward held + button 2 (uppercut), two fingers
 [bx, by] = await tb(2);
 await touch('touchStart', [[x0, y0 - 30, 1]]); await wait(40);

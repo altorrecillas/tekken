@@ -11,8 +11,12 @@ const { buildCharacter } = await import(GAME + '/js/charloader.js');
 const { Rig, newPose } = await import(GAME + '/js/anim/rig.js');
 const { buildMoves, buildClips } = await import(GAME + '/js/fight/moves.js');
 const { STYLES } = await import(GAME + '/js/fight/styles.js');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
 const [id = 'alejandro', mv = 'roundhouse', from, to, stepArg = '1'] = process.argv.slice(2);
-const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`)); const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`);
+const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`)); const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`);
 const ch = buildCharacter({ id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }, () => new THREE.MeshBasicMaterial());
 const rig = new Rig(ch); const p = newPose();
 const moves = buildMoves(STYLES[id]);

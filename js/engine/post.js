@@ -244,9 +244,10 @@ export const QUALITY = {
 };
 
 export class PostFX {
-  constructor(renderer, scene, camera, quality = 'high') {
+  // (over: settings taken off this quality's: AHORRO DE BATERÍA, js/main.js)
+  constructor(renderer, scene, camera, quality = 'high', over = null) {
     this.renderer = renderer; this.scene = scene; this.camera = camera;
-    this.q = QUALITY[quality] || QUALITY.high;
+    this.q = { ...(QUALITY[quality] || QUALITY.high), ...(over || {}) };
     this.build();
   }
   build() {

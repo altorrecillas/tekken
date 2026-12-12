@@ -9,7 +9,11 @@ const { Match } = await import(GAME + '/js/fight/match.js');
 const { B1, B2, B3, B4 } = await import(GAME + '/js/fight/input.js');
 const { STYLES } = await import(GAME + '/js/fight/styles.js');
 const { commandList, buildMoves } = await import(GAME + '/js/fight/moves.js');
-const load = (id) => { const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`)); const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`); return { id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }; };
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
+const load = (id) => { const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`)); const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`); return { id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }; };
 const BT = { 1: B1, 2: B2, 3: B3, 4: B4 };
 class Script { constructor(seq) { this.seq = seq.map(s => ({ ...s })); this.prevHeld = 0; } attach(f, m) { this.f = f; this.m = m; }
   poll() { const cur = this.seq[0] || { n: 1 }; if (this.seq.length) { cur.n--; if (cur.n <= 0) this.seq.shift(); } const held = cur.press || 0, pressed = held & ~this.prevHeld; this.prevHeld = held; return { dx: (cur.fwd || 0) * this.m.screenForward(this.f), dy: cur.up || 0, held, pressed }; } }
@@ -28,7 +32,7 @@ function seqFor(cmd) {
   return s;
 }
 const opp = process.argv[2] || 'rafa';
-const ids = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(STYLES);
+const ids = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(STYLES).filter(HAS);
 for (const id of ids) {
   const chars = [buildCharacter(load(id), () => new THREE.MeshBasicMaterial()), buildCharacter(load(opp === id ? 'camilo' : opp), () => new THREE.MeshBasicMaterial())];
   const moves = buildMoves(STYLES[id]);

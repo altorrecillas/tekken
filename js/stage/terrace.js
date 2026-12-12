@@ -11,6 +11,11 @@ const pending = [];
 // (one texture per picture and settings: a material's gloss and occlusion are the same file, and the same material
 // made twice loaded it twice, one more copy each time on the graphics card)
 const texCache = new Map();
+// (seeded, set again as each terrace is built: the same terrace every time, so that its textures drawn by code (the
+// facades' windows, the bark, the leaves) are the ones baked for it, js/stage/baked.js)
+const SEED = 0x7E4ACE;
+let seed = SEED;
+function rand() { seed = (seed + 0x6D2B79F5) | 0; let t = seed; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
 function tex(name, { repeat = [1, 1], srgb = true } = {}) {
   const key = `${name}|${srgb}|${repeat}`;
   if (texCache.has(key)) return texCache.get(key);
@@ -143,7 +148,7 @@ function waterNormals() {
   const n = 256, c = document.createElement('canvas'); c.width = c.height = n;
   const g = c.getContext('2d'); const img = g.createImageData(n, n);
   const H = new Float32Array(n * n);
-  const waves = Array.from({ length: 14 }, () => ({ kx: Math.round((Math.random() - 0.5) * 12), ky: Math.round((Math.random() - 0.5) * 12), a: Math.random(), p: Math.random() * 6.28 }));
+  const waves = Array.from({ length: 14 }, () => ({ kx: Math.round((rand() - 0.5) * 12), ky: Math.round((rand() - 0.5) * 12), a: rand(), p: rand() * 6.28 }));
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     let h = 0; for (const w of waves) h += w.a * Math.sin((w.kx * x + w.ky * y) / n * Math.PI * 2 + w.p) / (1 + Math.hypot(w.kx, w.ky) * 0.3);
     H[y * n + x] = h;
@@ -188,18 +193,18 @@ function facadeWindowsTex(base, shutter) {
   const g = c.getContext('2d'), ge = e.getContext('2d');
   g.fillStyle = base; g.fillRect(0, 0, 512, 512);
   ge.fillStyle = '#000'; ge.fillRect(0, 0, 512, 512);
-  for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(0,0,0,${Math.random() * 0.03})`; g.fillRect(Math.random() * 512, Math.random() * 512, 2 + Math.random() * 6, 2 + Math.random() * 6); }
+  for (let i = 0; i < 4000; i++) { g.fillStyle = `rgba(0,0,0,${rand() * 0.03})`; g.fillRect(rand() * 512, rand() * 512, 2 + rand() * 6, 2 + rand() * 6); }
   for (let fy = 0; fy < 2; fy++) for (let fx = 0; fx < 2; fx++) {
     const x = 70 + fx * 250, y = 70 + fy * 250;
     g.fillStyle = '#1b2026'; g.fillRect(x, y, 120, 160);
-    if (Math.random() < 0.45) {
-      const warm = ['#ffb25e', '#ffc98a', '#ff9f4a', '#ffe0b0'][Math.floor(Math.random() * 4)];
+    if (rand() < 0.45) {
+      const warm = ['#ffb25e', '#ffc98a', '#ff9f4a', '#ffe0b0'][Math.floor(rand() * 4)];
       g.fillStyle = 'rgba(255,190,120,0.35)'; g.fillRect(x + 6, y + 6, 108, 148);
       const gr = ge.createLinearGradient(x, y, x, y + 160); gr.addColorStop(0, warm); gr.addColorStop(1, '#6a3a1a');
       ge.fillStyle = gr; ge.fillRect(x + 6, y + 6, 108, 148);
       // curtain / window cross
       ge.fillStyle = '#000'; ge.fillRect(x + 57, y + 6, 6, 148); ge.fillRect(x + 6, y + 70, 108, 5);
-      if (Math.random() < 0.5) { ge.fillStyle = 'rgba(0,0,0,0.55)'; ge.fillRect(x + 6, y + 6, 40, 148); }
+      if (rand() < 0.5) { ge.fillStyle = 'rgba(0,0,0,0.55)'; ge.fillRect(x + 6, y + 6, 40, 148); }
     }
     g.fillStyle = shutter;
     g.fillRect(x - 46, y - 4, 44, 168); g.fillRect(x + 122, y - 4, 44, 168);
@@ -234,11 +239,11 @@ function leafClusterTex() {
   const c = document.createElement('canvas'); c.width = c.height = 256;
   const g = c.getContext('2d');
   for (let i = 0; i < 320; i++) {
-    const a = Math.random() * 6.28, r = Math.random() * 110;
+    const a = rand() * 6.28, r = rand() * 110;
     const x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r;
-    const sh = 0.5 + Math.random() * 0.5;
+    const sh = 0.5 + rand() * 0.5;
     g.fillStyle = `rgb(${Math.round(40 * sh + 20)},${Math.round(90 * sh + 30)},${Math.round(30 * sh + 15)})`;
-    g.beginPath(); g.ellipse(x, y, 9, 4, Math.random() * 6.28, 0, 6.28); g.fill();
+    g.beginPath(); g.ellipse(x, y, 9, 4, rand() * 6.28, 0, 6.28); g.fill();
   }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
@@ -246,6 +251,7 @@ function leafClusterTex() {
 // ------------------------------------------------------------------ stage
 export class TerraceStage {
   constructor(renderer, scene, quality = 'high') {
+    seed = SEED;
     texCache.clear();
     this.renderer = renderer; this.scene = scene; this.quality = quality;
     this.shadowSize = { low: 1024, medium: 1024, high: 2048, ultra: 2048 }[quality] || 2048;
@@ -474,8 +480,8 @@ export class TerraceStage {
     const leafMat = new THREE.MeshStandardMaterial({ map: this.leafTex || (this.leafTex = leafClusterTex()), alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
     for (let i = 0; i < 6; i++) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.5), leafMat);
-      p.position.set((Math.random() - 0.5) * 0.15, 0.45 + Math.random() * 0.1, (Math.random() - 0.5) * 0.15);
-      p.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      p.position.set((rand() - 0.5) * 0.15, 0.45 + rand() * 0.1, (rand() - 0.5) * 0.15);
+      p.rotation.set(rand() * 3, rand() * 3, rand() * 3);
       p.castShadow = true; g.add(p);
     }
     return g;
@@ -483,13 +489,13 @@ export class TerraceStage {
 
   buildTown() {
     const roofMat = pbr('roof', [3, 2]);
-    const rng = (a, b) => a + Math.random() * (b - a);
+    const rng = (a, b) => a + rand() * (b - a);
     const bases = [['#e7c9a0', '#6b4c35'], ['#f2efe8', '#2f5d4a'], ['#e8b8a8', '#5b3c2a'], ['#f4f1ea', '#6d2f22'], ['#dcc39a', '#34566e']];
     const facades = [];
     for (const [b, s] of bases) for (let k = 0; k < 2; k++) facades.push(facadeWindowsTex(b, s));
     const addHouse = (x, z, w, h, d, ry) => {
       // per-house material: the facade tiles once per ~4 m of wall and per storey
-      const f = facades[Math.floor(Math.random() * facades.length)];
+      const f = facades[Math.floor(rand() * facades.length)];
       const map = f.map.clone(), em = f.emissive.clone();
       for (const t of [map, em]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(Math.max(1, Math.round(w / 4)), Math.max(1, Math.round(h / 3.5))); t.needsUpdate = true; }
       const m = new THREE.MeshStandardMaterial({ map, emissiveMap: em, emissive: new THREE.Color(1.0, 0.72, 0.45), emissiveIntensity: 1.6, roughness: 0.92, color: new THREE.Color(0.78, 0.76, 0.76) });
@@ -545,7 +551,7 @@ export class TerraceStage {
       gr.addColorStop(0, '#4f3f30'); gr.addColorStop(0.25, '#8c7760'); gr.addColorStop(0.7, '#6f5c47'); gr.addColorStop(1, '#43352a');
       bg.fillStyle = gr; bg.fillRect(x, 0, 16, 64);
     }
-    for (let i = 0; i < 900; i++) { bg.fillStyle = `rgba(0,0,0,${Math.random() * 0.12})`; bg.fillRect(Math.random() * 512, Math.random() * 64, 1 + Math.random() * 4, 1 + Math.random() * 3); }
+    for (let i = 0; i < 900; i++) { bg.fillStyle = `rgba(0,0,0,${rand() * 0.12})`; bg.fillRect(rand() * 512, rand() * 64, 1 + rand() * 4, 1 + rand() * 3); }
     const barkT = new THREE.CanvasTexture(barkC); barkT.colorSpace = THREE.SRGBColorSpace; barkT.wrapS = barkT.wrapT = THREE.RepeatWrapping; barkT.repeat.set(3, 2);
     const trunkMat = new THREE.MeshStandardMaterial({ map: barkT, bumpMap: barkT, bumpScale: 1.5, roughness: 0.95 });
     const frondMat = new THREE.MeshStandardMaterial({ map: frondTex(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 0.75 });
@@ -573,7 +579,7 @@ export class TerraceStage {
         fg.computeVertexNormals();
         const f = new THREE.Mesh(fg, frondMat);
         f.position.copy(top);
-        f.rotation.set(-0.9 - Math.random() * 0.5, (i / 14) * Math.PI * 2, 0, 'YXZ');
+        f.rotation.set(-0.9 - rand() * 0.5, (i / 14) * Math.PI * 2, 0, 'YXZ');
         f.castShadow = true; g.add(f);
       }
       g.position.set(x, 0, z);
@@ -588,9 +594,9 @@ export class TerraceStage {
     const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.2, 3.2, 8), trunkMat); tr.position.y = 1.6; tr.castShadow = true; tree.add(tr);
     for (let i = 0; i < 70; i++) {
       const p = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 1.3), leafMat);
-      const a = Math.random() * 6.28, r = Math.random() * 1.8;
-      p.position.set(Math.cos(a) * r, 3.2 + Math.random() * 2.2, Math.sin(a) * r);
-      p.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+      const a = rand() * 6.28, r = rand() * 1.8;
+      p.position.set(Math.cos(a) * r, 3.2 + rand() * 2.2, Math.sin(a) * r);
+      p.rotation.set(rand() * 3, rand() * 3, rand() * 3);
       p.castShadow = true; tree.add(p);
     }
     tree.position.set(-10.5, 0, 7);
@@ -625,19 +631,19 @@ export class TerraceStage {
     const flowerT = (() => {
       const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d');
       for (let i = 0; i < 260; i++) {
-        const a = Math.random() * 6.28, r = Math.random() * 115, x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r * 0.8;
-        g.fillStyle = Math.random() < 0.55 ? `hsl(${315 + Math.random() * 20},${70 + Math.random() * 20}%,${40 + Math.random() * 18}%)` : `hsl(${95 + Math.random() * 30},45%,${22 + Math.random() * 12}%)`;
-        g.beginPath(); g.ellipse(x, y, 7 + Math.random() * 6, 5 + Math.random() * 4, Math.random() * 6.28, 0, 6.28); g.fill();
+        const a = rand() * 6.28, r = rand() * 115, x = 128 + Math.cos(a) * r, y = 128 + Math.sin(a) * r * 0.8;
+        g.fillStyle = rand() < 0.55 ? `hsl(${315 + rand() * 20},${70 + rand() * 20}%,${40 + rand() * 18}%)` : `hsl(${95 + rand() * 30},45%,${22 + rand() * 12}%)`;
+        g.beginPath(); g.ellipse(x, y, 7 + rand() * 6, 5 + rand() * 4, rand() * 6.28, 0, 6.28); g.fill();
       }
       const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
     })();
     const fMat = new THREE.MeshStandardMaterial({ map: flowerT, alphaTest: 0.5, side: THREE.DoubleSide, roughness: 0.8 });
     const mats = [];
     for (let i = 0; i < 70; i++) {
-      const sx = i % 2 ? 1 : -1, z = -10 + Math.random() * 20;
-      if (Math.abs(z) < 2.5 && Math.random() < 0.7) continue;
-      o.position.set(sx * (12.2 + (Math.random() - 0.5) * 0.3), 2.2 + Math.random() * 0.35 - (Math.random() < 0.4 ? 0.5 : 0), z);
-      o.rotation.set((Math.random() - 0.5) * 0.8, Math.random() * 3, (Math.random() - 0.5) * 0.8); o.scale.setScalar(0.8 + Math.random() * 0.6);
+      const sx = i % 2 ? 1 : -1, z = -10 + rand() * 20;
+      if (Math.abs(z) < 2.5 && rand() < 0.7) continue;
+      o.position.set(sx * (12.2 + (rand() - 0.5) * 0.3), 2.2 + rand() * 0.35 - (rand() < 0.4 ? 0.5 : 0), z);
+      o.rotation.set((rand() - 0.5) * 0.8, rand() * 3, (rand() - 0.5) * 0.8); o.scale.setScalar(0.8 + rand() * 0.6);
       o.updateMatrix(); mats.push(o.matrix.clone());
     }
     const fl = new THREE.InstancedMesh(new THREE.PlaneGeometry(1.1, 0.9), fMat, mats.length);

@@ -1,6 +1,8 @@
 // Headless fight simulation: node --import ./register.mjs simtest.mjs p1 p2 frames ai1 ai2
 import fs from 'fs';
 const GAME = decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, on another fighter's body)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
 globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalThis.document = { createElement: () => ({ getContext: () => null }) };
 const THREE = await import('three');
 const { buildCharacter } = await import(GAME + '/js/charloader.js');
@@ -8,8 +10,8 @@ const { Match } = await import(GAME + '/js/fight/match.js');
 const { AIController } = await import(GAME + '/js/fight/ai.js');
 const [p1 = 'alejandro', p2 = 'rafa', framesArg = '7200', a1 = '4', a2 = '4', seedArg] = process.argv.slice(2);
 function load(id) {
-  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`));
-  const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`);
+  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`));
+  const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`);
   const bin = buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength);
   return { id, base: '', meta, bin };
 }

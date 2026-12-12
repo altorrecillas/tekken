@@ -23,6 +23,8 @@ export const ACHIEVEMENTS = [
   { id: 'parry20', name: 'MURO', desc: 'Para 20 golpes en total.', count: (p) => [Math.min(20, p.n.parries || 0), 20] },
   { id: 'survival5', name: 'SUPERVIVIENTE', desc: 'Gana 5 combates seguidos en SUPERVIVENCIA.' },
   { id: 'timeattack', name: 'CONTRA EL RELOJ', desc: 'Completa el CONTRARRELOJ.' },
+  { id: 'kicks5', name: 'PIERNAS DE ACERO', desc: 'Gana 5 combates seguidos en SOLO PATADAS.' },
+  { id: 'noblock5', name: 'SIN MIEDO', desc: 'Gana 5 combates seguidos en SIN BLOQUEO.' },
   { id: 'wall', name: 'ESTAMPADO', desc: 'Estampa al rival contra una pared o una valla.' },
   { id: 'comeback', name: 'REMONTADA', desc: 'Gana una ronda con un 10 % de vida o menos.' },
   { id: 'timeout', name: 'AL LÍMITE', desc: 'Gana una ronda por tiempo.' },
@@ -40,7 +42,7 @@ export const ACHIEVEMENTS = [
 
 function fresh() {
   return { v: 1, ach: {}, champ: {}, endings: {}, stages: {}, trials: {}, trialsDone: {}, bigHeadUnlocked: false, bigHead: false,
-    n: { hits: 0, kos: 0, wins: 0, fights: 0, highlights: 0 } };
+    n: { hits: 0, kos: 0, wins: 0, fights: 0, highlights: 0 }, fighters: {} };
 }
 
 export class Progress {
@@ -50,7 +52,7 @@ export class Progress {
     let d = null;
     try { d = JSON.parse(lsGet(KEY) || 'null'); } catch (e) { d = null; }
     const f = fresh();
-    this.d = d && typeof d === 'object' ? { ...f, ...d, n: { ...f.n, ...(d.n || {}) } } : f;
+    this.d = d && typeof d === 'object' ? { ...f, ...d, n: { ...f.n, ...(d.n || {}) }, fighters: d.fighters || {} } : f;
     this.queue = [];
     this.el = document.getElementById('achToast');
   }
@@ -79,6 +81,7 @@ export class Progress {
     if (mode === 'versus') this.unlock('versus');
     if (i === 0 || i === 1) {
       const S = m.stats[i];
+      this.noteFighter(m, i, S);
       d.n.fights++;
       d.n.hits += S.hits; d.n.kos += S.kos; d.n.parries = (d.n.parries || 0) + (S.parries || 0);
       if (m.winner === i) {
@@ -100,6 +103,21 @@ export class Progress {
     }
     this.checkCounts();
     this.save();
+  }
+  // ESTADÍSTICAS (EXTRAS): each fighter's own record on this device, played by this player
+  noteFighter(m, i, S) {
+    const f = m.fighters[i], id = f?.id;
+    if (!id) return;
+    const F = this.d.fighters[id] || (this.d.fighters[id] = { fights: 0, wins: 0, kos: 0, perfects: 0, punetality: 0, combo: 0, hits: 0, dmg: 0, throws: 0, parries: 0, rageArts: 0, beat: {} });
+    F.fights++;
+    F.kos += S.kos; F.perfects += S.perfects; F.hits += S.hits; F.dmg += S.dmg; F.throws += S.throws; F.parries += S.parries || 0; F.rageArts += S.rageArts || 0;
+    F.combo = Math.max(F.combo, S.combo);
+    if (m.winner === i) {
+      F.wins++;
+      const o = f.opp?.id; if (o) F.beat[o] = (F.beat[o] || 0) + 1;
+      if (m.phase === 'fatal' && m.fatalBy === i) F.punetality++;
+    }
+    F.last = Date.now();
   }
   // the arcade won with fighter id: his ending and champion's costume, the big heads
   noteArcade(id, diff) {

@@ -1,7 +1,7 @@
 // "El gimnasio del barrio", where Camilo trains (Dominadas Powa) and Alejandro comes in to use the treadmills. Made
 // here by code (canvas textures, no photos):
 //  - a black rubber floor flecked with colour, a strip of artificial turf with white lines at the front;
-//  - the back wall: a run of mirrors in black frames, a slogan above them (EL GYM ES FÁCIL), a whiteboard of the
+//  - the back wall: a run of mirrors in black frames, a slogan in vinyl letters on them (EL GYM ES FÁCIL), a whiteboard of the
 //    month's records; dumbbell racks either side of the mirrors;
 //  - on the left a power rack with its pull-up bar and a barbell on the hooks, a cable column, kettlebells along the
 //    wall and the mural DOMINADAS POWA; on the right a row of treadmills with their lit screens;
@@ -343,10 +343,12 @@ export class GymStage {
     this.group.add(new THREE.Mesh(bake(g), led));
   }
 
-  // the slogan over the mirrors, the mural on the left, the whiteboard, the red neon
+  // the slogan on the mirrors, the mural on the left, the whiteboard, the red neon
   buildSigns() {
-    const slogan = new THREE.Mesh(new THREE.PlaneGeometry(7.2, 0.9), new THREE.MeshStandardMaterial({ map: textTex(['EL GYM ES FÁCIL'], { size: 190, fg: '#c0281f', stroke: '#1a1a1c' }), transparent: true, roughness: 0.8 }));
-    slogan.position.set(0, 3.15, BACK_Z + 0.02); this.group.add(slogan);
+    // (the slogan in vinyl letters across the top of the mirrors: on the wall above them, the health bars hid it in every
+    // fight shot; here it shows behind the fighters' heads)
+    const slogan = new THREE.Mesh(new THREE.PlaneGeometry(5.8, 0.62), new THREE.MeshStandardMaterial({ map: textTex(['EL GYM ES FÁCIL'], { size: 190, fg: '#d02a1f', stroke: '#f4f1ea' }), transparent: true, roughness: 0.55, depthWrite: false }));
+    slogan.position.set(0, 2.08, MIRROR_Z + 0.035); slogan.renderOrder = 2; this.group.add(slogan);
     const mural = new THREE.Mesh(new THREE.PlaneGeometry(6.5, 1.3), new THREE.MeshStandardMaterial({ map: textTex([['DOMINADAS', 150, '#ffd04a'], ['POWA', 110, '#ffffff']], { w: 1024, h: 320, stroke: '#000' }), transparent: true, roughness: 0.85 }));
     mural.rotation.y = Math.PI / 2; mural.position.set(-ROOM_X + 0.02, 3.0, -0.5); this.group.add(mural);
     const board = new THREE.Mesh(new THREE.PlaneGeometry(1.5, 1.0), new THREE.MeshStandardMaterial({ map: boardTex(), roughness: 0.35 }));

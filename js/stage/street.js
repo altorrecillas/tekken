@@ -504,7 +504,7 @@ export class StreetStage {
     }
     // LED race clock on top
     this.clockCanvas = document.createElement('canvas'); this.clockCanvas.width = 512; this.clockCanvas.height = 128;
-    this.clockTex = new THREE.CanvasTexture(this.clockCanvas); this.clockTex.colorSpace = THREE.SRGBColorSpace;
+    this.clockTex = new THREE.CanvasTexture(this.clockCanvas); this.clockTex.colorSpace = THREE.SRGBColorSpace; this.clockTex.userData.live = true; // (redrawn every second: never baked, js/stage/baked.js)
     const clock = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.8, 0.3), [white, white, white, white,
       new THREE.MeshStandardMaterial({ map: this.clockTex, emissive: 0xffffff, emissiveMap: this.clockTex, emissiveIntensity: 1.6 }), white]);
     clock.position.set(0, 8.35, 0); g.add(clock);

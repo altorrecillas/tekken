@@ -744,6 +744,19 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
 .ach .bar { display: block; height: 4px; background: #262230; margin-top: 4px; }
 .ach .bar em { display: block; height: 100%; background: linear-gradient(90deg, #e0661b, #ffb13b); }
 .ends { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+/* ESTADÍSTICAS: the totals, then a card per fighter (most played first) */
+.stotal { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px 18px; margin: 2px 0 12px; font-family: 'Teko'; font-size: 19px; letter-spacing: .08em; color: #bfb6a4; }
+.stotal b { font-family: 'Bebas'; font-weight: 400; font-size: 24px; color: var(--gold); margin-right: 4px; letter-spacing: .03em; }
+.fstats { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 8px; }
+.fst { display: grid; grid-template-columns: 58px 1fr; gap: 2px 10px; padding: 8px; border: 1px solid #2f2a3a; background: rgba(255,255,255,.02); text-align: left; }
+.fst.none { opacity: .45; filter: grayscale(1); }
+.fst img { grid-row: span 3; width: 58px; height: 58px; object-fit: cover; object-position: 50% 22%; }
+.fst b { font-family: 'Bebas'; font-weight: 400; font-size: 22px; letter-spacing: .05em; color: #e9e3d6; line-height: 1; }
+.fst b em { font-style: normal; font-family: 'Teko'; font-size: 16px; color: var(--gold); margin-left: 6px; letter-spacing: .08em; }
+.fst .wb { height: 5px; background: #262230; }
+.fst .wb i { display: block; height: 100%; background: linear-gradient(90deg, #e0661b, #ffb13b); }
+.fst small { font-family: 'Teko'; font-size: 15px; letter-spacing: .06em; color: #bdb5a7; line-height: 1.15; }
+.fst small span { white-space: nowrap; margin-right: 8px; } .fst small span b { font-size: 16px; color: #fff; margin-right: 2px; font-family: 'Teko'; }
 .endc { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 3px; padding: 8px; border: 1px solid #2f2a3a; background: rgba(255,255,255,.02); color: #e9e3d6; font: inherit; filter: grayscale(1); opacity: .6; }
 .endc.on { filter: none; opacity: 1; cursor: pointer; border-color: #7a5d26; }
 .endc.on:hover { background: rgba(255,190,70,.1); }
@@ -771,6 +784,7 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
 @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
 @media (max-height: 520px) {
   .achs { grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 5px; } .ach { padding: 4px 8px 5px; } .ach b { font-size: 16px; } .ach span { font-size: 12px; }
+  .fstats { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 5px; } .fst { grid-template-columns: 44px 1fr; padding: 5px; } .fst img { width: 44px; height: 44px; } .fst b { font-size: 18px; } .fst small { font-size: 13px; } .stotal { font-size: 15px; margin-bottom: 6px; } .stotal b { font-size: 19px; }
   .ends { grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; } .endc img { width: 50px; height: 50px; } .endc b { font-size: 17px; } .endc span { font-size: 12px; }
   #ending { top: 10%; width: 50%; } #ending .who { font-size: 14px; } #ending .ttl { font-size: min(6vw, 34px); margin-bottom: 5px; }
   #ending .txt { padding: 7px 10px; } #ending .txt p { font-size: 13px; margin-bottom: 4px; } #ending .fin { font-size: 22px; }
@@ -923,6 +937,75 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
   #replayTag { top: calc(max(4px, env(safe-area-inset-top)) + 38px); font-size: 16px; } #replayTag small { display: none; }
   #olToast { font-size: 13px; padding: 7px 14px; }
 }
+/* ---------- touch screens (v0.96): every choice a finger-sized tile ----------
+   On a phone the menus were lines of text 22-26 px tall touching each other: a tap at the edge of one picked its
+   neighbour. On a touch screen each option is now a tile at least 48 px tall (Apple's 44 pt, Android's 48 dp), the
+   whole tile tappable, with space between tiles, the long menus in two columns so they still fit under the logo. */
+body.touchui #title .menu.main:not([hidden]), body.touchui #title .menu.chal:not([hidden]), body.touchui #title .menu.extras:not([hidden]),
+body.touchui #pause .menu.local, body.touchui #pause.net .menu.net {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: max(8px, 1.6vh) 12px; width: min(760px, 92vw); align-items: stretch; }
+body.touchui #title .menu.main button, body.touchui #title .menu.chal button, body.touchui #title .menu.extras button, body.touchui #pause .menu button {
+  font-size: clamp(18px, 5.2vh, 30px); min-height: max(48px, 11.5vh); padding: .1em 18px; line-height: 1.05; border-radius: 12px;
+  background: linear-gradient(180deg, rgba(255,255,255,.085), rgba(255,255,255,.035)); border: 1px solid rgba(255,255,255,.14);
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; column-gap: .1em; text-align: center;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+body.touchui #title .menu button .cont, body.touchui #pause .menu button .cont { font-size: .55em; vertical-align: 0; margin-left: .45em; }
+body.touchui #title .menu.main button.sel, body.touchui #title .menu.chal button.sel, body.touchui #title .menu.extras button.sel, body.touchui #pause .menu button.sel,
+body.touchui #title .menu.main button:hover, body.touchui #title .menu.chal button:hover, body.touchui #title .menu.extras button:hover, body.touchui #pause .menu button:hover {
+  transform: none; color: #e9e3d6; }
+body.touchui #title .menu button.sel::before, body.touchui #title .menu button.sel::after, body.touchui #pause .menu button.sel::before, body.touchui #pause .menu button.sel::after { content: none; }
+/* (the press itself shows: the tile lights up gold under the finger) */
+body.touchui #title .menu button:active, body.touchui #pause .menu button:active { transform: scale(.97); color: #1a0f05; background: linear-gradient(180deg, #ffd27a, #e8a53a); border-color: #ffe3a6; text-shadow: none; }
+body.touchui #title .menu button:active .cont, body.touchui #title .menu button:active .more { color: #3a2508; text-shadow: none; }
+/* VOLVER across the bottom, apart from the choices */
+body.touchui #title .menu button[data-act=back] { grid-column: 1 / -1; justify-self: center; width: min(360px, 60%); min-height: max(46px, 10vh); color: #cfc8ba; }
+body.touchui #title .menu .menuttl { grid-column: 1 / -1; }
+body.touchui #title .menu.main button[data-act=continue] { grid-column: 1 / -1; }
+body.touchui #title .menu.vs button { min-height: max(54px, 13vh); border: 1px solid rgba(255,255,255,.14); }
+body.touchui #title .menu.vs button.sel::before, body.touchui #title .menu.vs button.sel::after { content: none; }
+body.touchui #title .menu.vs button.sel, body.touchui #title .menu.vs button:hover { transform: none; color: #e9e3d6; }
+body.touchui #title .logo { font-size: min(9.5vw, 14vh); margin-top: 2vh; }
+body.touchui #title .menu { margin-bottom: max(10px, 4vh); }
+body.touchui #title .presskey { display: none; }
+body.touchui #pause .menu { bottom: auto !important; top: 50%; transform: translate(-50%, -38%); }
+body.touchui #pause.net .menu.local { display: none; }
+body.touchui #title .menu button[hidden], body.touchui #pause .menu button[hidden] { display: none; }
+body.touchui #pause h2 { top: 4%; }
+/* the select and stage screens: VOLVER, the costume and stage chips */
+body.touchui #selBack, body.touchui #ssBack { min-height: 46px; min-width: 112px; padding: 4px 16px; font-size: 20px; border-radius: 10px; touch-action: manipulation; }
+body.touchui .sel-info .cos b { min-height: 46px; line-height: 44px; min-width: 50px; padding: 0 12px; font-size: 1.05em; border-radius: 8px; }
+body.touchui .sel-info .cos { gap: 6px; }
+/* (a phone browser with its address bar leaves ~300 px: five rows of tiles still fit under a smaller logo) */
+@media (max-height: 360px) {
+  body.touchui #title .logo { font-size: min(8vw, 12vh); margin-top: 1vh; } body.touchui #title .logo small { display: none; }
+  body.touchui #title .menu.main:not([hidden]), body.touchui #title .menu.chal:not([hidden]), body.touchui #title .menu.extras:not([hidden]), body.touchui #pause .menu.local, body.touchui #pause.net .menu.net { gap: 6px 10px; }
+  body.touchui #title .menu.main button, body.touchui #title .menu.chal button, body.touchui #title .menu.extras button, body.touchui #pause .menu button { min-height: 44px; font-size: clamp(17px, 6vh, 24px); }
+  body.touchui #title .menu button[data-act=back] { min-height: 44px; }
+  body.touchui #title .menu { margin-bottom: 8px; }
+  /* (selection and stage screens: the costume row and ¡A LUCHAR! stay clear of the cards along the bottom) */
+  body.touchui .sel-info .stats { display: none; } body.touchui .sel-info .big { font-size: min(6vw, 38px); }
+  body.touchui .ss-info .dsc, body.touchui .ss-gohint { display: none; } body.touchui .ss-go { margin-top: 6px; }
+}
+body.touchui .ss-go { min-height: 48px; padding-top: 4px; padding-bottom: 2px; touch-action: manipulation; }
+body.touchui .ss-row { gap: 9px; }
+@media (max-height: 520px) { body.touchui .sel-info { top: 22.5%; } }
+body.touchui .stagebar .stg b { display: inline-block; min-width: 44px; min-height: 40px; line-height: 40px; text-align: center; padding: 0 .6em; }
+/* panels (options, records, move list...): controls a finger can hit */
+body.touchui .panel select, body.touchui .panel input { min-height: 44px; font-size: 17px; }
+body.touchui .panel select { min-width: 170px; }
+body.touchui .panel input[type=range] { min-width: 170px; -webkit-appearance: none; appearance: none; background: transparent; border: 0; padding: 0; height: 44px; }
+/* (a slider's thumb a finger can grab: the browser's is 16 px) */
+body.touchui .panel input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: #3a3446; }
+body.touchui .panel input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 30px; height: 30px; margin-top: -11px; border-radius: 50%; background: var(--gold); border: 2px solid #fff1c9; box-shadow: 0 2px 6px rgba(0,0,0,.5); }
+body.touchui .panel input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: #3a3446; }
+body.touchui .panel input[type=range]::-moz-range-thumb { width: 28px; height: 28px; border-radius: 50%; background: var(--gold); border: 2px solid #fff1c9; }
+body.touchui .panel .row { margin: 6px 0; min-height: 46px; }
+body.touchui .panel .actions button, body.touchui .panel button.mini { min-height: 50px; touch-action: manipulation; }
+/* online and 2-players screens */
+body.touchui .ol-btn { min-height: 48px; touch-action: manipulation; } body.touchui .ol-btn.sm { min-height: 46px; }
+body.touchui .ol-seg button { min-height: 42px; min-width: 46px; }
+body.touchui .ol-game { min-height: 48px; }
+
 /* narrow screens (portrait tablets, small windows) */
 @media (max-width: 800px) and (min-height: 521px) {
   .plate .nm { font-size: 20px; } #timer { font-size: 44px; } .hpbar { height: 18px; } .portrait { width: 54px; height: 54px; }
@@ -939,9 +1022,9 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
 <link rel="modulepreload" href="js/fight/fatality.js">
 <link rel="modulepreload" href="js/fight/moves.js">
 <link rel="modulepreload" href="js/audio/audio.js">
+<link rel="modulepreload" href="js/ui/online.js">
 <link rel="modulepreload" href="js/fight/match.js">
 <link rel="modulepreload" href="js/stage/core.js">
-<link rel="modulepreload" href="js/ui/online.js">
 <link rel="modulepreload" href="js/stage/neon.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/SMAAPass.js">
 <link rel="modulepreload" href="js/fight/fighter.js">
@@ -952,15 +1035,15 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
 <link rel="modulepreload" href="js/fx/splitbody.js">
 <link rel="modulepreload" href="vendor/three/jsm/utils/BufferGeometryUtils.js">
 <link rel="modulepreload" href="js/stage/porche.js">
+<link rel="modulepreload" href="js/fx/accessories.js">
 <link rel="modulepreload" href="js/fx/spikepit.js">
 <link rel="modulepreload" href="js/stage/gym.js">
 <link rel="modulepreload" href="js/fx/fx.js">
 <link rel="modulepreload" href="js/fx/halves.js">
+<link rel="modulepreload" href="js/net/netplay.js">
 <link rel="modulepreload" href="js/materials.js">
-<link rel="modulepreload" href="js/fx/accessories.js">
 <link rel="modulepreload" href="js/fx/blood.js">
 <link rel="modulepreload" href="js/fx/gamepad.js">
-<link rel="modulepreload" href="js/net/netplay.js">
 <link rel="modulepreload" href="js/fx/bicycle.js">
 <link rel="modulepreload" href="js/ui/touch.js">
 <link rel="modulepreload" href="vendor/qr/qrcode.js">
@@ -970,8 +1053,8 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
 <link rel="modulepreload" href="js/fx/aloesword.js">
 <link rel="modulepreload" href="js/net/rollback.js">
 <link rel="modulepreload" href="js/fx/gibs.js">
-<link rel="modulepreload" href="js/fx/eyebeam.js">
 <link rel="modulepreload" href="js/charloader.js">
+<link rel="modulepreload" href="js/fx/eyebeam.js">
 <link rel="modulepreload" href="js/ui/controls.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/UnrealBloomPass.js">
 <link rel="modulepreload" href="vendor/three/jsm/math/SimplexNoise.js">
@@ -982,35 +1065,36 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
 <link rel="modulepreload" href="js/fx/tennis.js">
 <link rel="modulepreload" href="js/fight/ai.js">
 <link rel="modulepreload" href="js/ui/tutorial.js">
-<link rel="modulepreload" href="js/fight/input.js">
 <link rel="modulepreload" href="js/fight/camera.js">
+<link rel="modulepreload" href="js/fight/input.js">
 <link rel="modulepreload" href="js/anim/body.js">
 <link rel="modulepreload" href="vendor/three/jsm/shaders/GTAOShader.js">
 <link rel="modulepreload" href="js/fx/dumbbells.js">
 <link rel="modulepreload" href="vendor/three/jsm/objects/Reflector.js">
 <link rel="modulepreload" href="js/fight/ragdoll.js">
+<link rel="modulepreload" href="js/ui/progress.js">
 <link rel="modulepreload" href="js/fx/wear.js">
 <link rel="modulepreload" href="vendor/three/jsm/lights/SunLightShadow.js">
 <link rel="modulepreload" href="js/anim/clothsway.js">
 <link rel="modulepreload" href="js/fx/burn.js">
-<link rel="modulepreload" href="js/ui/progress.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/EffectComposer.js">
 <link rel="modulepreload" href="js/fx/evaporate.js">
+<link rel="modulepreload" href="js/net/lan.js">
 <link rel="modulepreload" href="js/anim/feet.js">
 <link rel="modulepreload" href="vendor/three/jsm/shaders/PoissonDenoiseShader.js">
 <link rel="modulepreload" href="vendor/three/jsm/modifiers/TessellateModifier.js">
 <link rel="modulepreload" href="js/engine/sunshadow.js">
+<link rel="modulepreload" href="js/stage/baked.js">
+<link rel="modulepreload" href="js/fight/costumes.js">
 <link rel="modulepreload" href="js/anim/corskin.js">
 <link rel="modulepreload" href="js/anim/clip.js">
 <link rel="modulepreload" href="js/fx/headcrush.js">
+<link rel="modulepreload" href="js/net/link.js">
 <link rel="modulepreload" href="js/engine/device.js">
 <link rel="modulepreload" href="js/ui/hud.js">
 <link rel="modulepreload" href="js/fight/padpath.js">
 <link rel="modulepreload" href="vendor/three/jsm/shaders/BokehShader.js">
-<link rel="modulepreload" href="js/net/lan.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/BokehPass.js">
-<link rel="modulepreload" href="js/net/link.js">
-<link rel="modulepreload" href="js/fight/costumes.js">
 <link rel="modulepreload" href="js/fight/throws.js">
 <link rel="modulepreload" href="js/anim/hairsway.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/MaskPass.js">
@@ -1019,18 +1103,19 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/RenderPass.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/Pass.js">
 <link rel="modulepreload" href="js/net/qr.js">
-<link rel="modulepreload" href="js/net/sdp.js">
-<link rel="modulepreload" href="js/fx/contact.js">
 <link rel="modulepreload" href="js/ui/endings.js">
+<link rel="modulepreload" href="js/net/signal.js">
+<link rel="modulepreload" href="js/net/sdp.js">
+<link rel="modulepreload" href="js/ui/records.js">
+<link rel="modulepreload" href="js/fx/contact.js">
 <link rel="modulepreload" href="js/fight/stats.js">
 <link rel="modulepreload" href="vendor/three/jsm/postprocessing/ShaderPass.js">
-<link rel="modulepreload" href="js/net/signal.js">
-<link rel="modulepreload" href="js/ui/records.js">
+<link rel="modulepreload" href="js/net/relay.js">
 <link rel="modulepreload" href="js/fx/oil.js">
 <link rel="modulepreload" href="js/anim/poses.js">
+<link rel="modulepreload" href="js/net/config.js">
 <link rel="modulepreload" href="vendor/three/jsm/lights/SunLight.js">
 <link rel="modulepreload" href="js/engine/offline.js">
-<link rel="modulepreload" href="js/net/config.js">
 <link rel="modulepreload" href="vendor/three/jsm/shaders/LuminosityHighPassShader.js">
 <link rel="modulepreload" href="vendor/three/jsm/shaders/CopyShader.js">
 <link rel="modulepreload" href="js/version.js">
@@ -1073,7 +1158,9 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
   <div class="menu chal" hidden>
     <div class="menuttl">DESAFÍOS</div>
     <button data-act="survival">SUPERVIVENCIA<span class="cont">LA VIDA NO SE RECUPERA</span></button>
-    <button data-act="timeattack">CONTRARRELOJ<span class="cont">LOS 7 RIVALES CONTRA EL CRONO</span></button>
+    <button data-act="timeattack">CONTRARRELOJ<span class="cont">LOS 8 RIVALES CONTRA EL CRONO</span></button>
+    <button data-act="kicks">SOLO PATADAS<span class="cont">SIN PUÑOS</span></button>
+    <button data-act="noblock">SIN BLOQUEO<span class="cont">SOLO VALE ESQUIVAR</span></button>
     <button data-act="records">RÉCORDS<span class="cont"></span></button>
     <button data-act="back">◀ VOLVER</button>
   </div>
@@ -1081,6 +1168,7 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
     <div class="menuttl">EXTRAS</div>
     <button data-act="achievements">LOGROS<span class="cont"></span></button>
     <button data-act="endings">FINALES<span class="cont"></span></button>
+    <button data-act="stats">ESTADÍSTICAS<span class="cont"></span></button>
     <button data-act="bighead">CABEZONES</button>
     <button data-act="controls">CONTROLES</button>
     <button data-act="back">◀ VOLVER</button>

@@ -18,7 +18,7 @@ import { makeDumbbells, DB_GRIP, LooseDumbbell } from '../fx/dumbbells.js';
 import { makeRacket, makeBall, RACKET_GRIP, BALL_R } from '../fx/tennis.js';
 import { GibBody } from '../fx/gibs.js';
 import { Tornado, Afterimages } from '../fx/tornado.js';
-import { Evaporate } from '../fx/evaporate.js';
+import { Evaporate, evapMaterial } from '../fx/evaporate.js';
 import { SpikePit, BodySoak } from '../fx/spikepit.js';
 import { makeBicycle, makeHelmet, poseBicycle, BIKE } from '../fx/bicycle.js';
 import { Halves } from '../fx/halves.js';
@@ -679,6 +679,17 @@ const ALEJANDRO = {
   I: [[140, 0], [180, 0.35], [240, 1], [334, 1], [384, 0]],
   red: [[226, 0], [296, 0.55], [334, 1]],
   spat: { m: [0, 1.0, 0.01, 0.01], a: [0, -9, 0.01, 0.01], b: [0, -9, 0.01, 0.01] },
+  // (the win screen, the button up: his whirlwind, his afterimages and the loser's taken-away materials made aside, out
+  // of the scene, so that their shaders are built in the background before the button is even pressed: prewarm)
+  prewarm(pw, W, L) {
+    const t = new Tornado(pw.temp, new THREE.Vector3(0, 0, 0), lerpK(W.style.fatal.orbit.R, 200)); pw.keep(() => t.dispose());
+    const a = new Afterimages(pw.temp, W.ch, 5); pw.keep(() => a.dispose());
+    const U = { uEvCut: { value: 0 }, uEvGone: { value: 0 } }, chest = L.ch.rest.spine02?.head || new THREE.Vector3(0, 1.2, 0);
+    for (const mesh of Object.values(L.ch.meshes)) {
+      if (!mesh.isSkinnedMesh || /shoe/i.test(mesh.name) || mesh.material.transparent || /beard|lash/i.test(mesh.name)) continue;
+      pw.proxy(mesh, evapMaterial(mesh.material, U, chest));
+    }
+  },
   setup(d) {
     const g = d.g, F = d.F;
     d.cen = d.L.pos.clone();
@@ -1717,6 +1728,8 @@ export function fatalOf(id) { return MOVES[id] || null; }
 
 // (?fatalwarm=0: without the warm-up, to measure what it saves: tools/fatalprof.mjs)
 const NO_WARM = typeof location !== 'undefined' && /[?&]fatalwarm=0\b/.test(location.search);
+// (?prewarm=1: the background build tried even without parallel building, to test it: tools/fatalloadprobe.mjs)
+const FORCE_PREWARM = typeof location !== 'undefined' && /[?&]prewarm=1\b/.test(location.search);
 export class FatalityDirector {
   constructor(game) {
     this.g = game; this.m = null;
@@ -1760,6 +1773,54 @@ export class FatalityDirector {
     // its shaders built before it starts, behind a loading card (not online: the other phone does not wait)
     this.prep = null; this.prepped = false;
     if (!g.online?.inFight && !NO_WARM) this.prepare();
+    // (online, without the loading card: the stand-ins kept until the move's first frames have drawn its own materials)
+    else if (this.pre) setTimeout(() => { if (!this.prep) this.dropPrewarm(); }, 1500);
+  }
+
+  // ------------------------------------------------------------------ ready before it is pressed
+  // The win screen with the PUÑETALITY button up (main.js syncFatalButton): what the move will need, made aside in a
+  // group that is not in the scene (the blood, the winner's clothes that take it, and whatever the move itself says,
+  // D.prewarm), and their shaders built in the background, so that the loading card has little or nothing left to do
+  // when the button is pressed. Only where the browser builds shaders in parallel (KHR_parallel_shader_compile):
+  // elsewhere building them would freeze the win screen. Kept (their programs with them) until the move's own
+  // materials have them, or the win screen ends without it (dropPrewarm)
+  prewarm(m) {
+    if (this.pre || this.m || !m) return;
+    const g = this.g, R = g.renderer;
+    if (!R.compileAsync || !(R.extensions?.get?.('KHR_parallel_shader_compile') || FORCE_PREWARM) || NO_WARM) return;
+    const W = m.fighters[m.winner], L = W?.opp, D = W && fatalOf(W.id);
+    if (!D || !W.style.fatal || !L) return;
+    const temp = new THREE.Group(); temp.name = 'fatalPrewarm';
+    const pre = this.pre = { temp, drop: [], ready: false };
+    const pw = {
+      temp,
+      keep: (fn) => pre.drop.push(fn),
+      // a stand-in for one of a fighter's meshes, with the material the move will give it (same geometry, same skeleton)
+      proxy: (mesh, mat) => {
+        const p = new THREE.SkinnedMesh(mesh.geometry, mat);
+        p.bind(mesh.skeleton, mesh.bindMatrix); p.frustumCulled = false;
+        temp.add(p); pre.drop.push(() => mat.dispose());
+      },
+    };
+    try {
+      const blood = new Blood(temp); pw.keep(() => blood.dispose());
+      const oil = !!L.ch.meta?.robot && !W.style.fatal?.ash, sp = D.spat || NOEMI.spat;
+      const U = { amount: { value: 0 }, m: { value: new THREE.Vector4(...sp.m) }, a: { value: new THREE.Vector4(...sp.a) }, b: { value: new THREE.Vector4(...sp.b) } };
+      for (const mesh of Object.values(W.ch.meshes)) {
+        const mt = mesh.material;
+        if (!mesh.isSkinnedMesh || mt.transparent || mt.alphaTest > 0 || /hair|eye|cornea|lash|teeth|beard/i.test(mesh.name)) continue;
+        pw.proxy(mesh, spatterMaterial(mt, U, oil));
+      }
+      D.prewarm?.(pw, W, L);
+      const prev = R.getRenderTarget();
+      R.setRenderTarget(g.post?.composer?.readBuffer || prev);
+      try { R.compileAsync(temp, g.camera, g.scene).then(() => { pre.ready = true; }).catch(() => {}); } finally { R.setRenderTarget(prev); }
+    } catch (e) { this.dropPrewarm(); }
+  }
+  dropPrewarm() {
+    const pre = this.pre;
+    this.pre = null;
+    if (pre) for (const f of pre.drop) { try { f(); } catch (e) { /* gone already */ } }
   }
 
   // ------------------------------------------------------------------ getting it ready
@@ -1807,7 +1868,7 @@ export class FatalityDirector {
       }
       // (then one frame drawn with all of it in it, behind the card: its textures and buffers go up to the graphics card,
       // and the shadows' and depth passes' shaders, if any are new, are built; draw ends it and the move goes on)
-      if (this.prep === job) { job.phase = 'warm'; this.loadCard(0.95); }
+      if (this.prep === job) { job.phase = 'warm'; this.loadCard(0.95); this.dropPrewarm(); }
     })();
   }
   // the PUÑETALITY button tapped (main.js fatalPress): the card at once, before the move has even started; taken away
@@ -1829,6 +1890,7 @@ export class FatalityDirector {
     this.blood?.dispose();
     this.made = null; this.warmShown = null;
     this.prep = null; this.prepped = false; this.pressAt = null; this.loadCard(-1);
+    this.dropPrewarm();
     for (const [mesh, mt] of this.spatMeshes || []) { mesh.material.dispose(); mesh.material = mt; }
     g.audio.fatal?.('droneOff', null, { fast: true });
     this.lens.clear();

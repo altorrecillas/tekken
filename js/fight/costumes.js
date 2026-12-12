@@ -21,6 +21,8 @@ export const COSTUMES = {
     { name: 'POLO AZUL' },
     { name: 'POLO NEGRO', parts: { shirt: { dye: [0.06, 0.06, 0.065], base: 0.012 }, collar: { dye: [0.06, 0.06, 0.065], base: 0.012 }, pants: { dye: [0.2, 0.2, 0.22], base: 0.009 } } },
     { name: 'CAMPEÓN', champ: true, parts: { shirt: { dye: [0.86, 0.66, 0.2], base: 0.012 }, collar: { dye: [0.86, 0.66, 0.2], base: 0.012 }, pants: { dye: [0.08, 0.08, 0.09], base: 0.009 } } },
+    // (El Gamer: a charcoal hoodie with a generic neon game controller printed on the chest, the hood down his back)
+    { name: 'GAMER', outfit: 'gamer' },
   ],
   camilo: [
     { name: 'ORIGINAL' },
@@ -33,16 +35,22 @@ export const COSTUMES = {
     { name: 'ORIGINAL' },
     { name: 'NARANJA', parts: { shirt: { hue: -62, sat: 1.0, val: 0.95 }, shorts: { dye: [0.32, 0.33, 0.36], base: 0.0012 } } },
     { name: 'CAMPEÓN', champ: true, parts: { shirt: { dye: [0.86, 0.66, 0.2], base: 0.7 }, shorts: { dye: [0.06, 0.06, 0.07], base: 0.0012 } } },
+    // (his running club's white singlet with the red sash, the crest and his race bib, C.A. VISTA ALEGRE across the back)
+    { name: 'CLUB DE ATLETISMO', outfit: 'club' },
   ],
   zapponi: [
     { name: 'ORIGINAL' },
     { name: 'BURDEOS', parts: { shirt: { hue: 128, sat: 0.9, val: 1.0 } } },
     { name: 'CAMPEÓN', champ: true, parts: { shirt: { dye: [0.86, 0.66, 0.2], base: 0.019 }, shorts: { dye: [0.86, 0.66, 0.2], base: 0.0012 } } },
+    // (the road cyclist: a close-fitting yellow and black jersey with its full zip, black bib shorts; no running vest)
+    { name: 'CICLISTA', outfit: 'bici' },
   ],
   dani: [
     { name: 'ORIGINAL' },
     { name: 'ROJO', parts: { shirt: { hue: 128, sat: 0.9, val: 1.1 }, shorts: { val: 0.4, sat: 0.6 } } },
     { name: 'CAMPEÓN', champ: true, parts: { shirt: { dye: [0.86, 0.66, 0.2], base: 0.02 }, shorts: { dye: [0.08, 0.08, 0.09], base: 0.2 } } },
+    // (the tennis player: white piqué polo, white shorts, towelling wristbands and headband, tools/pipeline/headband.py)
+    { name: 'TENISTA', outfit: 'tenis' },
   ],
   noemi: [
     { name: 'ORIGINAL' },
@@ -50,12 +58,26 @@ export const COSTUMES = {
     { name: 'CAMPEÓN', champ: true, parts: { jacket: { dye: [0.86, 0.66, 0.2], base: 0.85 }, top: { dye: [0.08, 0.08, 0.09], base: 0.34 }, pants: { dye: [0.08, 0.08, 0.09], base: 0.0072 } } },
     // (the alarm centre's polo she works in: CENTRAL DE ALARMAS on the chest, OPERADORA across the back)
     { name: 'CENTRAL DE ALARMAS', outfit: 'cra' },
+    // (the Policía Nacional's patrol work uniform, Orden INT/430/2014 anexo I: navy polo tucked into the navy trousers
+    // with leg pockets, the emblem and her number, the 2021 legend on the chest and back, the arm badge, black boots)
+    { name: 'POLICÍA NACIONAL', outfit: 'policia' },
   ],
   // (his plates and his chrome head: blued black, or gold)
   orion: [
     { name: 'ORIGINAL' },
     { name: 'PAVONADO', parts: { armor: { dye: [0.13, 0.13, 0.15], base: 0.38 }, skull: { dye: [0.13, 0.13, 0.15], base: 0.4 }, head: { dye: [0.16, 0.16, 0.18], base: 0.42 } } },
     { name: 'CAMPEÓN', champ: true, parts: { armor: { dye: [0.86, 0.66, 0.2], base: 0.38 }, skull: { dye: [0.86, 0.66, 0.2], base: 0.4 }, head: { dye: [0.9, 0.72, 0.28], base: 0.42 } } },
+    // (the alarm technician: grey and safety-yellow plates, hazard stripes, TAMPER labels, amber lights;
+    // tools/pipeline/robotgen.py ROBOT_THEME=tecnico)
+    { name: 'TÉCNICO DE ALARMAS', outfit: 'tecnico' },
+  ],
+  // (her black sweatshirt and charcoal jeans; a grey sweatshirt with blue jeans; the champion's gold. The tee's hem
+  // under the sweatshirt dyed with it, a shade darker. base: the median luminance (linear) of her shirt.jpg,
+  // tee.jpg and pants.jpg)
+  olsi: [
+    { name: 'ORIGINAL' },
+    { name: 'SUDADERA GRIS', parts: { shirt: { dye: [0.5, 0.5, 0.52], base: 0.0021 }, tee: { dye: [0.44, 0.44, 0.46], base: 0.0015 }, pants: { dye: [0.12, 0.17, 0.32], base: 0.021 } } },
+    { name: 'CAMPEÓN', champ: true, parts: { shirt: { dye: [0.86, 0.66, 0.2], base: 0.0021 }, tee: { dye: [0.72, 0.54, 0.15], base: 0.0015 }, pants: { dye: [0.08, 0.08, 0.09], base: 0.021 } } },
   ],
 };
 

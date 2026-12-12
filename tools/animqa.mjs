@@ -3,6 +3,10 @@
 // usage: node --import ./register.mjs animqa.mjs [frames] [pairs...]   pairs as a-b
 import fs from 'fs';
 const GAME = process.env.GAME_ROOT || decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
 globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalThis.document = { createElement: () => ({ getContext: () => null }) };
 const THREE = await import('three');
 const { buildCharacter } = await import(GAME + '/js/charloader.js');
@@ -10,10 +14,10 @@ const { Match } = await import(GAME + '/js/fight/match.js');
 const { AIController } = await import(GAME + '/js/fight/ai.js');
 const { POSE } = await import(GAME + '/js/anim/rig.js');
 const N = +(process.argv[2] || 6000);
-const pairs = (process.argv.slice(3).length ? process.argv.slice(3) : ['alejandro-rafa', 'camilo-zapponi', 'aleix-alejandro', 'rafa-camilo', 'zapponi-aleix', 'dani-camilo']).map(s => s.split('-'));
+const pairs = (process.argv.slice(3).length ? process.argv.slice(3) : ['alejandro-rafa', 'camilo-zapponi', 'aleix-alejandro', 'rafa-camilo', 'zapponi-aleix', 'dani-camilo', 'olsi-zapponi']).map(s => s.split('-')).filter(([a, b]) => HAS(a) && HAS(b));
 function load(id) {
-  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`));
-  const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`);
+  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`));
+  const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`);
   return { id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
 }
 const mat = () => new THREE.MeshBasicMaterial();

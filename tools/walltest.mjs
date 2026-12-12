@@ -4,13 +4,17 @@
 // usage: node --import ./register.mjs walltest.mjs [fighters,comma] [gap metres from the barrier]
 import fs from 'fs';
 const GAME = process.env.GAME_ROOT || decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
 globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalThis.document = { createElement: () => ({ getContext: () => null }) };
 const THREE = await import('three');
 const { buildCharacter } = await import(GAME + '/js/charloader.js');
 const { Match } = await import(GAME + '/js/fight/match.js');
-const ids = (process.argv[2] || 'alejandro,rafa,camilo,dani,zapponi,noemi,orion,aleix').split(',');
+const ids = (process.argv[2] || 'alejandro,rafa,camilo,dani,zapponi,noemi,orion,aleix,olsi').split(',').filter(HAS);
 const gap = +(process.argv[3] || 0.35);
-const load = (id) => { const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`)); const b = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`); return { id, base: '', meta, bin: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
+const load = (id) => { const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`)); const b = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`); return { id, base: '', meta, bin: b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) }; };
 const mat = () => new THREE.MeshBasicMaterial();
 class Dummy { constructor() { this.q = []; } poll() { return this.q.shift() || { dx: 0, dy: 0, held: 0, pressed: 0 }; } }
 const noop = new Proxy({}, { get: () => () => {} });

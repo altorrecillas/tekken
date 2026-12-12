@@ -42,11 +42,14 @@ def main(old, new, out, names, hide):
     m['costume'] = True
     json.dump(m, open(os.path.join(out, 'mesh.json'), 'w'))
     for n in names:
-        for suf in TEX:
-            f = os.path.join(new, n + suf)
-            if os.path.exists(f):
-                shutil.copy2(f, os.path.join(out, n + suf))
-                print(f'  texture {n + suf}')
+        files = [n + suf for suf in TEX]
+        # (and whatever else its material names: a robot's plates are metal.jpg, metal_n.jpg...)
+        files += [v for k, v in mn['parts'][inew[n]].get('mat', {}).items() if isinstance(v, str) and k.endswith('Map') or k == 'map']
+        for fn in dict.fromkeys(files):
+            f = os.path.join(new, fn)
+            if isinstance(fn, str) and os.path.exists(f):
+                shutil.copy2(f, os.path.join(out, fn))
+                print(f'  texture {fn}')
     print(f'{out}: {", ".join(names)} + the body\'s triangles' + (f'; hides {", ".join(hide)}' if hide else ''))
 
 

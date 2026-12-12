@@ -198,7 +198,10 @@ export class Fighter {
 
   // ------------------------------------------------------------------ input
   readInput() {
-    const raw = this.ctrl ? this.ctrl.poll() : { dx: 0, dy: 0, held: 0, pressed: 0 };
+    let raw = this.ctrl ? this.ctrl.poll() : { dx: 0, dy: 0, held: 0, pressed: 0 };
+    // (DESAFÍOS: buttons a challenge takes away, SOLO PATADAS the punches, SIN BLOQUEO the block; part of the fight's
+    // own state, so a play shown again comes out the same: js/main.js startFight rule)
+    if (this.inputMask) raw = { ...raw, held: raw.held & ~this.inputMask, pressed: raw.pressed & ~this.inputMask };
     const fwd = raw.dx * this.match.screenForward(this);
     const d = toNumpad(fwd, raw.dy);
     const f = { d, fwd, up: raw.dy, held: raw.held, pressed: raw.pressed };

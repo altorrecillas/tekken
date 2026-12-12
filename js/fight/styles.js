@@ -1780,4 +1780,166 @@ export const STYLES = {
       [232, { neck: [-0.04, 0.2, -0.1], spine: [-0.08, 0.05, 0] }, 'sine'],
     ],
   },
+  // OLSI: a heavy hitter: shoves, hooks that put you down, kicks to the legs (the user chose «pegadora contundente»;
+  // her title, her other lines and her PUÑETALITY come later: the move names are plain ones for now)
+  olsi: {
+    // rolls her shoulders loose, a look side to side, her knuckles knocked together twice in front of her and up
+    // into her guard
+    intro: [
+      [0, { rootPos: [0, 0, 0], rootRot: [0, 0.1, 0], spine: [0, 0, 0], neck: [0.1, 0, 0], handL: [0.2, -0.88, 0.1], handR: [0.2, -0.88, 0.1], aimL: 1, aimR: 1, fistL: 0.3, fistR: 0.3, footL: [0.16, 0.071, 0.04], footR: [0.16, 0.071, -0.02], footRotL: [0, 0.15, 0], footRotR: [0, 0.2, 0], kneeL: [0.1, 0, 1], kneeR: [0.1, 0, 1] }],
+      [12, { clavL: [0.3, 0.05], clavR: [0.3, 0.05], neck: [0.04, 0, 0] }, 'inout'],
+      [22, { clavL: [-0.04, -0.12], clavR: [-0.04, -0.12], neck: [0.12, 0, 0] }, 'inout'],
+      [30, { clavL: [0.24, 0.0], clavR: [0.24, 0.0] }, 'inout'],
+      [40, { clavL: [0, 0], clavR: [0, 0], neck: [0.1, 0.3, 0] }, 'inout'],
+      [52, { neck: [0.1, -0.3, 0] }, 'inout'],
+      // the fists up in front of her chest, knuckles to knuckles, twice
+      [62, { neck: [0.16, 0, 0], handL: [0.0, -0.2, 0.575], handR: [0.0, -0.2, 0.545], aimL: 1, aimR: 1, fistL: 1, fistR: 1, twistL: 0.3, twistR: 0.3, poleL: [1, -0.4, -0.2], poleR: [1, -0.4, -0.2] }, 'inout'],
+      [67, { handL: [-0.065, -0.2, 0.575], handR: [-0.065, -0.2, 0.545] }, 'in'],
+      [72, { handL: [0.04, -0.2, 0.575], handR: [0.04, -0.2, 0.545] }, 'out'],
+      [77, { handL: [-0.065, -0.2, 0.575], handR: [-0.065, -0.2, 0.545] }, 'in'],
+      [84, { handL: [-0.02, -0.18, 0.575], handR: [-0.02, -0.18, 0.545], neck: [0.12, 0, 0] }, 'out'],
+      [100, null, 'inout'],
+    ],
+    title: 'Elhigolechorrea', desc: 'Pega fuerte y sin rodeos: empujones que te sacan del sitio, ganchos que te tumban y patadas a la pierna.',
+    say: '¿Te gusta chichi?', sayAt: 78, sayLen: 86, // (the line spoken on winning: tools/quotes_tts.py)
+    stats: { health: 190, walk: 1.1, weight: 1.22, power: 1.12, speed: 0.99 },
+    hairSway: 0.3, // how far the hair swings with the head: a bun (js/anim/hairsway.js)
+    clothSway: 0.2, // how far the hem swings with the hips: a sweatshirt's ribbed hem (js/anim/clothsway.js)
+    aiMoves: ['1', '2', '1+2', 'f+2', 'b+1', 'f+1', 'b+4', 'df+1', 'df+2', 'd+3', '3', '4', 'd+4', '1+3'], juggle: ['1', '2', 'f+1'],
+    // a planted guard: the feet a little wider, the weight a little lower, the fists up by the chin
+    stance: { rootPos: [0, -0.085, -0.03], rootRot: [0.06, -0.42, 0], spine: [0.14, 0.1, 0], neck: [0.14, 0.18, 0], hgPosL: [0.1, -0.2, 0.3], hgPosR: [0.13, -0.19, 0.16],
+      footL: [0.08, 0.071, 0.26], footR: [0.23, 0.071, -0.21] },
+    bob: 0.014,
+    rageFinisher: 'haymaker',
+    commands: [['1+2', 'shove'], ['f+2', 'haymaker'], ['b+1', 'leadUppercut'], ['f+1', 'elbow'], ['b+4', 'legKick']],
+    stringFinish: 'legKick', // (the end of her own 1, 2, 3: js/fight/moves.js straight's cancel)
+    // the phone's ★ buttons (js/ui/touch.js): the special that ★ PUÑO / ★ PATADA throws with the stick at rest (n),
+    // forward (f), back (b) or down (d), as the command it stands for
+    touchSP: { P: { n: '1+2', f: 'f+2', b: 'b+1', d: 'df+2' }, K: { n: 'b+4', f: 'uf+4', b: '4', d: 'd+4' } },
+    moves: (C) => ({
+      // EMPUJÓN: the weight drops back and the hands come in to the chest, palms out, then both palms are driven into
+      // his chest with a step and the whole body behind them: no great harm, but he goes back a long way (into the
+      // wall, if there is one) and she is ahead
+      shove: {
+        name: 'Empujón', total: 40, clip: C([
+          [0, {}],
+          [7, { rootPos: [0, -0.13, -0.07], rootRot: [0.1, -0.3, 0], spine: [0.08, 0.06, 0], neck: [0.14, 0.14, 0],
+            hgL: 1, hgPosL: [0.12, -0.28, 0.2], hgR: 1, hgPosR: [0.12, -0.28, 0.16], fistL: 0.1, fistR: 0.1, twistL: 0.75, twistR: 0.75, wristL: [0.8, 0], wristR: [0.8, 0] }, 'inout'],
+          [13, { rootPos: [0, -0.1, 0.16], rootRot: [0.16, -0.12, 0], spine: [0.2, 0.04, 0], neck: [0.05, 0.05, 0],
+            hgPosL: [0.08, -0.25, 0.58], hgPosR: [0.08, -0.25, 0.56], clavL: [0.05, 0.42], clavR: [0.05, 0.44], twistL: 1.28, twistR: 1.28, wristL: [1.1, 0], wristR: [1.1, 0],
+            footL: [0.07, 0.071, 0.44], footR: [0.22, 0.071, -0.1], footRotR: [0.4, 0.4, 0], toeR: 0.5 }, 'drive'],
+          [16, {}, 'lin'],
+          [27, { rootPos: [0, -0.09, 0.06], rootRot: [0.08, -0.36, 0], hgPosL: [0.1, -0.2, 0.36], hgPosR: [0.12, -0.2, 0.2], fistL: 0.5, fistR: 0.5, twistL: 0, twistR: 0,
+            wristL: [0.3, 0], wristR: [0.3, 0], clavL: [0, 0.15], clavR: [0, 0.15], toeR: 0 }, 'inout'],
+          [40, null, 'inout'],
+        ]),
+        hit: { f: [12, 15], limb: 'handL', r: 0.15, dmg: 12, lvl: 'mid', react: 'hitMid', blk: -4, hitAdv: 8, push: 1.3 },
+        advance: [[0, 0], [7, -0.03], [13, 0.24], [40, 0.24]], sfx: 'heavy',
+      },
+      // GANCHO DE DERECHA: the trunk coils away with the right fist cocked out to the side, then the hips and
+      // shoulders turn through and the bent arm, elbow up level with the fist, swings round into the side of his head;
+      // the rear heel turns out. On a counter hit it spins him down
+      haymaker: {
+        name: 'Gancho de derecha', total: 44, clip: C([
+          [0, {}],
+          [7, { rootPos: [0, -0.12, -0.04], rootRot: [0.08, -0.78, 0], spine: [0.12, -0.14, 0], neck: [0.16, 0.55, 0],
+            handR: [0.44, 0.06, 0.16], aimR: 1, poleR: [0.9, -0.2, -0.6], twistR: 0.1, fistR: 1, clavR: [0.15, -0.1], footRotR: [0, 0.6, 0] }, 'inout'],
+          [11, { rootPos: [0, -0.13, 0.04], rootRot: [0.12, -0.3, 0], spine: [0.14, 0.15, 0], neck: [0.14, 0.25, 0],
+            handR: [0.45, 0.3, 0.62], poleR: [1, 0.3, -0.1], twistR: 0.7, clavR: [0.18, 0.25] }, 'inout'],
+          [15, { rootPos: [0, -0.14, 0.1], rootRot: [0.14, 0.25, -0.04], spine: [0.16, 0.42, -0.06], neck: [0.06, -0.25, 0],
+            handR: [-0.05, 0.34, 0.9], poleR: [1, 0.45, 0.2], twistR: 1.15, clavR: [0.2, 0.5],
+            footR: [0.2, 0.1, -0.18], footRotR: [0.45, 0.3, 0], toeR: 0.6, hgL: 1, hgPosL: [0.08, -0.17, 0.24] }, 'drive'],
+          [18, {}, 'lin'],
+          [28, { rootPos: [0, -0.1, 0.05], rootRot: [0.1, -0.15, 0], spine: [0.12, 0.25, 0], neck: [0.12, 0.1, 0],
+            handR: [-0.14, 0.22, 0.6], poleR: [0.3, -1, -0.2], twistR: 0.2, clavR: [0, 0.25], footRotR: [0.2, 0.45, 0], toeR: 0.25 }, 'ret'],
+          [44, null, 'inout'],
+        ]),
+        hit: { f: [14, 17], limb: 'handR', r: 0.12, dmg: 19, lvl: 'high', react: 'hitHighSide', swing: 1, spin: 1, blk: -10, hitAdv: 6, push: 0.4, ch: { kd: true } },
+        advance: [[0, 0], [7, -0.02], [15, 0.2], [44, 0.18]], sfx: 'heavy',
+      },
+      // GANCHO ASCENDENTE: the knees dip and the lead shoulder drops, the left fist low by the hip, palm up; then the
+      // legs and hips drive up together and the fist comes up through the middle under his chin and lifts him
+      leadUppercut: {
+        name: 'Gancho ascendente', total: 44, clip: C([
+          [0, {}],
+          [7, { rootPos: [0, -0.2, -0.02], rootRot: [0.22, -0.74, 0.08], spine: [0.24, -0.06, 0.16], neck: [0.24, 0.36, -0.08],
+            handL: [0.14, -0.48, 0.2], aimL: 1, poleL: [0.4, -1, -0.5], twistL: -0.9, fistL: 1, kneeL: [0.3, 0, 1], kneeR: [0.45, 0, 1] }, 'inout'],
+          [12, { rootPos: [0, -0.05, 0.08], rootRot: [0.04, -0.2, -0.03], spine: [0.0, 0.25, -0.06], neck: [0.0, 0.0, 0],
+            handL: [-0.3, 0.34, 0.7], aimL: 1, poleL: [0.3, -1, 0.1], twistL: -1.1, clavL: [0.25, 0.4], footRotR: [0.3, 0.7, 0], toeR: 0.4 }, 'drive'],
+          [15, {}, 'lin'],
+          [26, { rootPos: [0, -0.1, 0.04], rootRot: [0.08, -0.4, 0], spine: [0.1, 0.1, 0], neck: [0.14, 0.18, 0],
+            handL: [0.02, 0.12, 0.55], poleL: [0.3, -1, -0.15], twistL: -0.5, clavL: [0, 0.12], toeR: 0 }, 'ret'],
+          [44, null, 'inout'],
+        ]),
+        hit: { f: [11, 14], limb: 'handL', r: 0.11, dmg: 16, lvl: 'mid', react: 'air', blk: -14, launch: 5.8, push: 0.1 },
+        advance: [[0, 0], [7, 0.04], [12, 0.34], [44, 0.34]], sfx: 'heavy',
+      },
+      // CODAZO: close in, the lead arm folded tight, the elbow raised to his head's height and swept across with the
+      // hips turning behind it
+      elbow: {
+        name: 'Codazo', total: 32, clip: C([
+          [0, {}],
+          [5, { rootPos: [0, -0.11, -0.02], rootRot: [0.08, -0.8, 0], spine: [0.12, -0.1, 0], neck: [0.16, 0.55, 0],
+            handL: [0.35, 0.15, 0.35], aimL: 1, poleL: [1, 0, -0.5], twistL: -0.6, fistL: 1, footL: [0.07, 0.071, 0.3] }, 'inout'],
+          [10, { rootPos: [0, -0.12, 0.08], rootRot: [0.12, -0.05, 0], spine: [0.14, 0.3, -0.04], neck: [0.1, -0.1, 0],
+            handL: [-0.52, 0.42, 0.32], aimL: 1, poleL: [0.6, 0.7, 0.7], twistL: -0.9, clavL: [0.15, 0.4], footRotR: [0.3, 0.7, 0], hgPosR: [0.22, -0.3, 0.1] }, 'drive'],
+          [13, {}, 'lin'],
+          [22, { rootPos: [0, -0.09, 0.03], rootRot: [0.08, -0.35, 0], spine: [0.1, 0.12, 0], neck: [0.14, 0.2, 0],
+            handL: [0.02, 0.18, 0.58], poleL: [0.3, -1, -0.15], twistL: -0.4, clavL: [0, 0.1], hgPosR: [0.16, -0.22, 0.14] }, 'ret'],
+          [32, null, 'inout'],
+        ]),
+        hit: { f: [9, 12], limb: 'elbowL', r: 0.13, dmg: 15, lvl: 'high', react: 'hitHighSide', swing: -1, blk: -4, hitAdv: 8, push: 0.25, ch: { kd: true } },
+        advance: [[0, 0], [5, 0.06], [10, 0.36], [32, 0.34]], sfx: 'mid',
+      },
+      // PATADA A LA PIERNA: the rear leg swung round low, the shin into the side of his lead thigh, the hips turned
+      // over behind it and the trunk leaning away; the rear arm swings down and back. The end of her 1, 2, 3
+      legKick: {
+        name: 'Patada a la pierna', total: 42, clip: C([
+          [0, {}],
+          [5, { rootPos: [0, -0.1, 0.03], rootRot: [0.05, -0.2, -0.02], spine: [0.1, 0.02, 0], neck: [0.12, 0.05, 0],
+            footRotR: [0.55, 0.65, 0], footRotL: [0.05, 0.15, 0], handR: [0.2, -0.2, 0.26] }, 'inout'],
+          [10, { rootPos: [0, -0.1, 0.02], rootRot: [-0.05, 0.5, -0.18], spine: [0.08, -0.32, 0], neck: [0.2, -0.42, 0.06],
+            footR: [0.3, 0.34, 0.12], kneeR: [0.3, 0.2, 1], footRotR: [-0.1, 0.3, 0.5], toeR: -0.2,
+            footL: [0.05, 0.071, 0.25], footRotL: [0.18, 0.85, 0], handR: [0.26, -0.84, 0.02], poleR: [0.2, 0, -1], twistR: -0.2 }, 'inout'],
+          [15, { rootPos: [0, -0.11, -0.02], rootRot: [-0.18, 1.15, -0.3], spine: [0.12, -0.55, 0.06], neck: [0.4, -0.75, 0.12],
+            footR: [-0.1, 0.45, 0.83], kneeR: [0.4, 1, 0.1], footRotR: [-0.2, 0.1, 0.9], toeR: -0.3,
+            footRotL: [0.25, 1.15, 0], handR: [0.16, -0.8, -0.4] }, 'drive'],
+          [18, {}, 'lin'],
+          [26, { rootPos: [0, -0.1, 0.0], rootRot: [-0.05, 0.55, -0.1], spine: [0.08, -0.28, -0.04], neck: [0.28, -0.38, 0.05],
+            footR: [0.3, 0.3, 0.1], kneeR: [0.25, 0.15, 1], footRotR: [-0.1, 0.4, 0.3], toeR: -0.1,
+            footRotL: [0.1, 0.8, 0], handR: [0.22, -0.5, 0.06], poleR: [0.25, -1, -0.25] }, 'inout'],
+          [34, { rootPos: [0, -0.09, -0.02], rootRot: [0.04, -0.25, -0.02], spine: [0.1, 0.05, 0], neck: [0.16, 0.15, 0],
+            footR: [0.23, 0.071, -0.21], kneeR: [0.5, 0, 1], footRotR: [0.3, 0.65, 0], toeR: 0,
+            footRotL: [0, -0.2, 0], handR: [-0.08, 0.3, 0.44], aimR: 0, twistR: -0.55 }, 'inout'],
+          [42, null, 'inout'],
+        ]),
+        hit: { f: [15, 17], limb: 'footR', r: 0.13, dmg: 15, lvl: 'low', react: 'hitLow', blk: -12, hitAdv: 2, push: 0.25, ch: { kd: true } },
+        advance: [[0, 0], [5, 0.04], [15, 0.12], [42, 0.1]], sfx: 'kick',
+      },
+    }),
+    // "¿te gusta chichi?": a hand on her hip and the other pointing at the loser, her head tilted; on the line a
+    // shrug with both palms up, then both hands on her hips, chin up
+    win: [
+      [0, {}],
+      [16, { rootPos: [0, 0, 0], rootRot: [0, 0.15, 0], spine: [-0.02, 0, 0], neck: [0.06, 0, 0],
+        handL: [0.38, -0.52, -0.08], aimL: 1, poleL: [0.6, 0.2, -0.8], fistL: 0.6, twistL: 0,
+        handR: [0.1, 0.05, 0.6], aimR: 1, fistR: 1, ptR: 1, twistR: 0.2,
+        footL: [0.17, 0.071, 0.06], footR: [0.17, 0.071, -0.06], footRotL: [0, 0.25, 0], footRotR: [0, 0.25, 0], kneeL: [0.1, 0, 1], kneeR: [0.1, 0, 1] }, 'inout'],
+      [26, { rootRot: [0, 0.15, -0.05], neck: [0.06, 0.05, 0.14] }, 'sine'],
+      [40, { handR: [0.12, 0.07, 0.62] }, 'sine'],
+      [56, { handR: [0.1, 0.05, 0.6] }, 'sine'],
+      // the shrug, as she says it
+      [72, { rootRot: [0, 0.15, 0], spine: [-0.04, 0, 0], neck: [0.1, -0.05, -0.16],
+        handL: [0.3, -0.36, 0.38], aimL: 1, poleL: [0.2, -1, -0.5], fistL: 0.1, twistL: -1.4,
+        handR: [0.3, -0.36, 0.38], aimR: 1, poleR: [0.2, -1, -0.5], fistR: 0.1, ptR: 0, twistR: -1.4, clavL: [0.25, 0], clavR: [0.25, 0] }, 'inout'],
+      [96, { neck: [0.12, 0.05, 0.12], clavL: [0.1, 0], clavR: [0.1, 0] }, 'sine'],
+      [130, { neck: [0.1, 0, 0.06] }, 'sine'],
+      // both hands on her hips
+      [160, { spine: [-0.06, 0, 0], neck: [-0.04, 0, 0],
+        handL: [0.38, -0.52, -0.08], poleL: [0.6, 0.2, -0.8], fistL: 0.6, twistL: 0,
+        handR: [0.38, -0.52, -0.08], poleR: [0.6, 0.2, -0.8], fistR: 0.6, twistR: 0, clavL: [0, 0], clavR: [0, 0] }, 'inout'],
+      [200, { neck: [0.0, 0.1, -0.04] }, 'sine'],
+      [240, { neck: [-0.04, -0.05, 0.03] }, 'sine'],
+    ],
+  },
 };

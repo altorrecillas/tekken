@@ -544,6 +544,38 @@ def outfit_noemi(ctx, P):
             G('pants', pants, loose(ctx, 0.15, 0, 0.1), (0.07, 0.1, 0.2), rough=0.9, knit=0.2, fold=1.6, extra=denim_extra,
               sheen=0.12, sheen_color=(0.4, 0.5, 0.7), snap=dict(leg=1.93, y_high=ctx.y_navel - 0.15))]
 
+def outfit_olsi(ctx, P):
+    """Black crewneck sweatshirt (dropped shoulders, ribbed collar, cuffs and hem), the hem of a longer black tee
+    showing under it, charcoal washed skinny jeans."""
+    black = (0.03, 0.03, 0.034)
+    # (a sweatshirt's crew neck: higher up the neck than a tee's and snug, a ribbed band 2 cm deep: olsi_01/02.jpg)
+    top = cover_top(ctx, sleeve=1.88, hem=ctx.y_hip - 0.12, neck=0.69)
+    # (only the tee's lower band, from under the sweatshirt down to where it shows: the rest is never seen and would
+    # poke through the sweatshirt's fleece)
+    tee = cover_top(ctx, sleeve=0.2, hem=ctx.y_hip - 0.7, neck=CREW) & ~cover_top(ctx, sleeve=0.2, hem=ctx.y_hip + 0.15, neck=CREW)
+    pants = cover_bottom(ctx, length=1.93, waist=ctx.y_navel - 0.3)
+    yN = ctx.y_neck
+
+    def rib_neck(ctx_, col, height, A):
+        pos = A['pos']
+        near = (pos[..., 1] > yN - 0.9) & (A['armness'] < 0.45) & A['valid']
+        band = (A['edge'] < 0.2) & near
+        rib = np.sin(np.arctan2(pos[..., 0], pos[..., 2]) * 110)
+        height[band] += 0.9 * rib[band] + 0.6
+        col[band] *= (0.9 + 0.05 * rib[band])[:, None]
+        # (the seam under the band)
+        height[(np.abs(A['edge'] - 0.21) < 0.012) & near] -= 0.7
+    sweat = G('shirt', top, loose(ctx, 0.17, 0.14), black, rough=0.92, knit=0.7, fold=1.5, sheen=0.35,
+              sheen_color=(0.22, 0.22, 0.25), snap=dict(arm=1.88, y_low=ctx.y_hip - 0.12), rib_cuffs=1.0, hem_depth=0.8,
+              extra=rib_neck)
+    sweat.neck_snug = dict(frac=0.25, band=0.8)
+    under = G('tee', tee, loose(ctx, 0.12, 0.1), (0.022, 0.022, 0.026), rough=0.88, knit=1.0, fold=1.0, sheen=0.3,
+              sheen_color=(0.2, 0.2, 0.22), hem_depth=0.5)
+    jeans = G('pants', pants, loose(ctx, 0.08, 0, 0.06), (0.15, 0.15, 0.16), rough=0.9, knit=0.2, fold=1.5, extra=denim_extra,
+              sheen=0.12, sheen_color=(0.35, 0.35, 0.38), snap=dict(leg=1.93, y_high=ctx.y_navel - 0.3))
+    return [sweat, under, jeans]
+
+
 # ------------------------------------------------------------------------ themed costumes (v0.89)
 # Built with OUTFIT=<name> python3 buildchar.py <id> into a scratch game folder; tools/pipeline/costumepart.py then
 # takes the costume's own garments and the body's triangle list out of that build into assets/chars/<id>/<costume>/
@@ -637,6 +669,575 @@ def outfit_noemi_cra(ctx, P):
     return [polo] + [g for g in outfit_noemi(ctx, P) if g.name == 'pants']
 
 
-OUTFITS = dict(aleix=outfit_aleix, alejandro=outfit_alejandro, alejandro_pool=outfit_alejandro_pool, alejandro_alt=outfit_alejandro_alt, arnau=outfit_arnau, camilo=outfit_camilo,
+# ------------------------------------------------------------------------ themed costumes, batch 0.96
+def sash_paint(color, p0, p1, width, after=()):
+    """A sash across the front (a band between two parallel tilted planes: from p0, the right shoulder, to p1, the left
+    hip), then the decals that go on top of it (a race bib pinned over)."""
+    def paint(ctx, col, height, A):
+        d = np.array([p1[0] - p0[0], p1[1] - p0[1]], np.float32)
+        n = np.array([-d[1], d[0]], np.float32) / np.linalg.norm(d)
+        pos = A['pos']
+        dist = (pos[..., 0] - p0[0]) * n[0] + (pos[..., 1] - p0[1]) * n[1]
+        # (on the front only, up to the side seams: across the back it would run through the club's name)
+        front = smoothstep(-0.15, 0.05, A['nrm'][..., 2])
+        band = smoothstep(width / 2 + 0.03, width / 2 - 0.03, np.abs(dist)) * A['valid'] * (A['armness'] < 0.45) * front
+        c = np.array(color, np.float32)[::-1] * 255
+        col[:] = col * (1 - band[..., None]) + c * band[..., None] * (col / np.maximum(col.max(axis=2, keepdims=True), 1)).clip(0.85, 1.0)
+        for dc in after:
+            dc.apply(ctx, col, height, A)
+    return paint
+
+
+def crest_img(color=(170, 22, 32)):
+    """The running club's crest (generic): a runner in a ring."""
+    im = Image.new('RGBA', (400, 400), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c = color + (255,)
+    d.ellipse([30, 30, 370, 370], outline=c, width=26)
+    d.line([(120, 290), (200, 160), (290, 130)], fill=c, width=28)
+    d.line([(200, 160), (170, 95)], fill=c, width=28)
+    d.line([(200, 160), (250, 240), (300, 300)], fill=c, width=26)
+    d.ellipse([178, 52, 232, 106], fill=c)
+    return pil_to_bgra(im)
+
+
+def outfit_rafa_club(ctx, P):
+    """CLUB: the running club's white singlet (deep armholes, a strap over each shoulder) with a red sash across it, the
+    club's crest on the chest, his race bib pinned over the sash and C.A. VISTA ALEGRE across the back; his shorts."""
+    curve = tank_curve(ctx, strap=float(P.get('strap', 1.3)), drop=float(P.get('drop', 0.85)))
+    hem = ctx.y_hip - 0.15
+    top = tank_cover(ctx, hem, curve, collar_drop=0.18)
+    red = (0.66, 0.05, 0.09)
+    bib = bib_img(214, 'RAFA', sponsor='CROSS DEL BARRIO', color=(168, 18, 30))
+    back = stacked_text([('C.A.', 96, 86), ('VISTA ALEGRE', 150, 128)], 900, (168, 18, 30, 255), italic=0.12)
+    on_top = [front_decal(ctx, bib, 0.05, ctx.y_navel + 0.9, 1.75, 1.22, min_facing=0.3, bump=0.3),
+              front_decal(ctx, crest_img(), 0.72, ctx.y_chest + 0.95, 0.6, 0.6, min_facing=0.35, bump=0.4)]
+    decals = [back_decal(ctx, back, 0.0, ctx.y_chest + 0.15, 2.6, 0.72, min_facing=0.3, bump=0.15)]
+    sash = sash_paint(red, (-1.25, ctx.y_armpit + 1.05), (1.45, hem + 0.1), 1.05, after=on_top)
+    singlet = G('shirt', top, loose(ctx, 0.09, 0.14), (0.93, 0.93, 0.91), rough=0.62, knit=1.1, fold=1.2, decals=decals,
+                sheen=0.4, sheen_color=(0.95, 0.95, 0.95), extra=sash, snap=dict(y_low=hem, hole=curve))
+    return [singlet] + [g for g in outfit_rafa(ctx, P) if g.name != 'shirt']
+
+
+def tennis_ball_img():
+    """A small generic tennis emblem: a ball and its seam, no brand."""
+    im = Image.new('RGBA', (240, 240), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.ellipse([20, 20, 220, 220], fill=(196, 222, 40, 255), outline=(22, 90, 60, 255), width=10)
+    d.arc([-60, 40, 110, 200], -60, 60, fill=(250, 250, 246, 255), width=12)
+    d.arc([130, 40, 300, 200], 120, 240, fill=(250, 250, 246, 255), width=12)
+    return pil_to_bgra(im)
+
+
+def outfit_dani_tenis(ctx, P):
+    """TENIS: a white piqué tennis polo (green and navy tipping on the collar and the cuffs, a small tennis-ball emblem),
+    white tennis shorts and white towelling wristbands; his white socks. (The headband: tools/pipeline/headband.py,
+    fitted over his built hair)"""
+    top = cover_top(ctx, sleeve=0.42, hem=ctx.y_hip - 0.22, neck=CREW)
+    white = (0.93, 0.93, 0.91)
+    # (the placket is drawn a shade darker than the colour it is given: on white that read as a grey strip)
+    wbgr = [min(255, int(white[2] * 255 / 0.93)), min(255, int(white[1] * 255 / 0.93)), min(255, int(white[0] * 255 / 0.93))]
+    green, navy = (0.1, 0.45, 0.25), (0.05, 0.1, 0.3)
+    decals = [front_decal(ctx, placket_img(wbgr), 0.0, ctx.y_neck - 0.82, 0.3, 1.5, min_facing=0.35, bump=0.9),
+              front_decal(ctx, tennis_ball_img(), 0.78, ctx.y_neck - 1.6, 0.36, 0.36, min_facing=0.3, bump=0.6)]
+    polo = G('shirt', top, loose(ctx, 0.11, 0.18), white, rough=0.86, knit=1.0, fold=1.1, decals=decals, sheen=0.45,
+             sheen_color=(0.92, 0.92, 0.92), snap=dict(arm=0.42, y_low=ctx.y_hip - 0.22), pique=1.0, rib_cuffs=1.0,
+             extra=tipped_cuffs(green, navy),
+             collar=dict(stand=0.25, leaf=0.38, gap=0.17, tip=0.2, stripes=[(0.84, 0.9, green), (0.93, 0.97, navy)]),
+             buttons=[dict(y=ctx.y_neck - 0.4), dict(y=ctx.y_neck - 0.85)])
+    shorts = cover_bottom(ctx, length=0.52, waist=ctx.y_navel - 0.3)
+    sh = G('shorts', shorts, loose(ctx, 0.11, 0, 0.32), (0.92, 0.92, 0.9), rough=0.8, knit=0.5, fold=1.3, sheen=0.3,
+           sheen_color=(0.9, 0.9, 0.9), snap=dict(leg=0.52, y_high=ctx.y_navel - 0.3))
+    bands = G('bands', (ctx.armness >= 0.5) & (ctx.arm >= 1.7) & (ctx.arm <= 1.9), 0.075, (0.95, 0.95, 0.93), rough=0.97,
+              knit=2.6, fold=0.15, sheen=0.5, sheen_color=(0.95, 0.95, 0.95), hem_depth=0.25)
+    return [polo, sh, bands] + [g for g in outfit_dani(ctx, P) if g.name == 'socks']
+
+
+def zip_img(length_px=900):
+    """A jersey's front zip: the dark tape and its teeth, the pull at the top."""
+    W, H = 60, length_px
+    im = np.zeros((H, W, 4), np.uint8)
+    im[:, 14:46] = (28, 26, 26, 255)
+    for y in range(0, H, 9):
+        im[y:y + 4, 22:38] = (70, 70, 74, 255)
+    im[:60, 18:42] = (150, 150, 155, 255)
+    im[:, 14:16, 3] = 150; im[:, 44:46, 3] = 150
+    return im
+
+
+def jersey_paint(yellow, black, split, stripe, after=()):
+    """A road jersey's panels: the upper body in team yellow, a white stripe, black below and on the sleeves; then the
+    decals over them (the zip, the lettering, the pockets)."""
+    def paint(ctx, col, height, A):
+        y = A['pos'][..., 1]
+        v = A['valid']
+        sleeve = A['armness'] > 0.5
+        low = smoothstep(split + 0.03, split - 0.03, y)
+        lowc = np.maximum(low, sleeve.astype(np.float32))
+        cy, cb, cw = (np.array(c, np.float32)[::-1] * 255 for c in (yellow, black, (0.95, 0.95, 0.94)))
+        # (the knit's light and shade so far, as a single factor: the yellow it was painted in, divided out)
+        shade = (col.sum(axis=2, keepdims=True) / max(float(cy.sum()), 1.0)).clip(0.85, 1.1)
+        base = cy * (1 - lowc[..., None]) + cb * lowc[..., None]
+        w = smoothstep(stripe + 0.025, stripe - 0.025, np.abs(y - split)) * (~sleeve)
+        out = base * (1 - w[..., None]) + cw * w[..., None]
+        col[v] = (out * shade)[v]
+        for dc in after:
+            dc.apply(ctx, col, height, A)
+    return paint
+
+
+def outfit_zapponi_bici(ctx, P):
+    """BICI: a road cyclist's jersey, close-fitting (team yellow above, a white stripe, black below and on the sleeves,
+    a full front zip, PEÑA CICLISTA across the chest, his name and the three pockets on the back) and black bib
+    shorts down to the knee, their legs' grippers; his trainers as they are."""
+    hem = ctx.y_hip - 0.1
+    top = cover_top(ctx, sleeve=0.42, hem=hem, neck=0.66)
+    split = ctx.y_chest - 0.45
+    chest = stacked_text([('PEÑA CICLISTA', 120, 104), ('DEL BARRIO', 80, 66)], 820, (16, 16, 18, 255), italic=0.1)
+    name = stacked_text([('ZAPPONI', 150, 130)], 820, (250, 250, 246, 255), italic=0.1)
+    pockets = Image.new('RGBA', (600, 260), (0, 0, 0, 0))
+    d = ImageDraw.Draw(pockets)
+    for x in (10, 200, 390):
+        d.rectangle([x, 20, x + 195, 250], outline=(60, 60, 64, 255), width=8)
+        d.line([(x + 10, 34), (x + 185, 34)], fill=(240, 196, 30, 255), width=10)
+    decals = [front_decal(ctx, zip_img(), 0.0, (ctx.y_neck - 0.15 + hem) / 2, 0.11, ctx.y_neck - 0.15 - hem, min_facing=0.3, bump=0.9),
+              front_decal(ctx, chest, 0.0, ctx.y_chest + 0.7, 2.3, 0.62, min_facing=0.3, bump=0.2),
+              back_decal(ctx, name, 0.0, ctx.y_chest + 0.55, 2.1, 0.38, min_facing=0.3, bump=0.2),
+              back_decal(ctx, pil_to_bgra(pockets), 0.0, hem + 0.55, 2.5, 1.0, min_facing=0.3, bump=0.8)]
+    jersey = G('shirt', top, loose(ctx, 0.055, 0.05), (0.97, 0.84, 0.06), rough=0.48, knit=0.6, fold=0.7,
+               sheen=0.55, sheen_color=(1.0, 0.95, 0.5), extra=jersey_paint((0.97, 0.84, 0.06), (0.03, 0.03, 0.035), split, 0.06, after=decals),
+               snap=dict(arm=0.42, y_low=hem))
+    jersey.relax = 10
+
+    def grip(ctx, col, height, A):
+        band = (A['edge'] < 0.28) & (A['legness'] > 0.5) & A['valid']
+        col[band] = col[band] * 0.45 + 60
+        height[band] += 0.5
+    culotte = G('shorts', cover_bottom(ctx, length=0.82, waist=ctx.y_navel - 0.22), loose(ctx, 0.035, 0, 0.02),
+                (0.025, 0.025, 0.03), rough=0.45, knit=0.4, fold=0.6, sheen=0.35, sheen_color=(0.3, 0.3, 0.35), extra=grip,
+                snap=dict(leg=0.82, y_high=ctx.y_navel - 0.22))
+    return [jersey, culotte]
+
+
+def controller_img():
+    """A generic game controller print (no console's: a plain pad, a cross, four round buttons, two sticks), neon on
+    the dark hoodie, PRESS START under it."""
+    W, H = 900, 640
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    cyan, mag, white = (40, 230, 240, 255), (240, 50, 190, 255), (245, 245, 245, 255)
+    d.rounded_rectangle([90, 60, 810, 330], radius=120, outline=cyan, width=22)
+    d.pieslice([60, 170, 360, 520], 60, 200, fill=None, outline=cyan, width=22)
+    d.pieslice([540, 170, 840, 520], -20, 120, fill=None, outline=cyan, width=22)
+    d.rectangle([215, 150, 245, 260], fill=mag); d.rectangle([175, 190, 285, 220], fill=mag)
+    for (x, y) in ((640, 150), (690, 200), (590, 200), (640, 250)):
+        d.ellipse([x - 22, y - 22, x + 22, y + 22], fill=mag)
+    for x in (340, 560):
+        d.ellipse([x - 42, 230, x + 42, 314], outline=white, width=14)
+    f = font('NotoSans-CondensedBlack.ttf', 120)
+    d.text((W / 2, 560), 'PRESS START', font=f, fill=white, anchor='mm')
+    return pil_to_bgra(im)
+
+
+def kangaroo_img(color_bgr):
+    """The hoodie's kangaroo pocket: its stitched outline and the shadow of its openings at the sides."""
+    W, H = 900, 420
+    im = np.zeros((H, W, 4), np.uint8)
+    base = (np.array(color_bgr, np.float32) * 0.9).astype(np.uint8)
+    pts = np.array([[150, 10], [750, 10], [890, 410], [10, 410]], np.int32)
+    cv2.fillPoly(im, [pts], base.tolist() + [255])
+    s = (np.array(color_bgr) * 0.55).astype(np.uint8).tolist() + [255]
+    cv2.polylines(im, [pts], True, s, 6)
+    inner = np.array([[165, 26], [735, 26], [866, 396], [34, 396]], np.int32)
+    for i in range(0, 4):
+        a, b = inner[i], inner[(i + 1) % 4]
+        n = int(np.linalg.norm(b - a) / 14)
+        for k in range(n):
+            p = a + (b - a) * k / n; q = a + (b - a) * (k + 0.5) / n
+            cv2.line(im, tuple(p.astype(int)), tuple(q.astype(int)), s, 3)
+    for side in (0, 1):  # the openings: a dark slit down each slanted side
+        a, b = (pts[0], pts[3]) if side == 0 else (pts[1], pts[2])
+        cv2.line(im, tuple(a), tuple(b), (np.array(color_bgr) * 0.3).astype(np.uint8).tolist() + [255], 14)
+    return im
+
+
+def hoodie_gear(ctx, color):
+    """The hood lying folded on the back (a padded panel and its rolled rim round the neck) and the two drawstrings."""
+    from garments import surface_point, patch, strap
+    yN, yC = ctx.y_neck, ctx.y_chest
+
+    def sp(x, y, side):
+        return surface_point(ctx, x, y, side)[1]
+
+    def build(ctx, snapper, W):
+        parts = []
+        outline = [(-1.25, yN - 0.25), (1.25, yN - 0.25), (1.15, yN - 0.9), (0.6, yC - 0.05), (0.0, yC - 0.3),
+                   (-0.6, yC - 0.05), (-1.15, yN - 0.9)]
+        parts.append(('hood', patch(ctx, snapper, W, outline, 0.36, res=28, zsign=-1.0, puff=0.3)))
+        rim = [sp(0.55, yN - 0.75, 1), sp(0.95, yN - 0.35, 1), sp(1.05, yN + 0.05, -1) + np.array([0, 0.05, 0]),
+               sp(0.0, yN - 0.1, -1) + np.array([0, 0.02, 0]), sp(-1.05, yN + 0.05, -1) + np.array([0, 0.05, 0]),
+               sp(-0.95, yN - 0.35, 1), sp(-0.55, yN - 0.75, 1)]
+        parts.append(('hood', strap(ctx, snapper, W, rim, 0.42, 0.3, n=60, thick=0.12)))
+        for sx in (1, -1):
+            g = [sp(sx * 0.32, yN - 0.75, 1), sp(sx * 0.35, yN - 1.6, 1), sp(sx * 0.37, yN - 2.6, 1)]
+            parts.append(('cords', strap(ctx, snapper, W, g, 0.05, 0.3, n=20, thick=0.04)))
+        return parts
+    lin = [float(c) ** 2.2 for c in color]
+    return Gear('hoodie', build, dict(type='cloth', color=lin, roughness=0.92, sheen=0.4, sheenColor=[0.2, 0.2, 0.24]))
+
+
+def outfit_aleix_gamer(ctx, P):
+    """GAMER: a charcoal hoodie (long sleeves, ribbed cuffs and hem, a kangaroo pocket, the hood folded on the back, its
+    drawstrings) with a generic neon game controller printed on the chest, PRESS START under it; his jeans."""
+    hem = ctx.y_hip - 0.3
+    top = cover_top(ctx, sleeve=1.9, hem=hem, neck=CREW)
+    char = (0.15, 0.15, 0.17)
+    cbgr = [int(char[2] * 255), int(char[1] * 255), int(char[0] * 255)]
+    decals = [front_decal(ctx, controller_img(), 0.0, ctx.y_chest + 0.35, 2.0, 1.42, min_facing=0.3, bump=0.25),
+              front_decal(ctx, kangaroo_img(cbgr), 0.0, hem + 0.8, 2.7, 1.25, min_facing=0.25, bump=1.0)]
+
+    def rib_hem(ctx, col, height, A):
+        band = (A['edge'] < 0.4) & (A['armness'] < 0.45) & A['valid']
+        rib = np.sin(A['pos'][..., 0] * 40 + A['pos'][..., 2] * 40)
+        height[band] += 0.8 * rib[band]
+        col[band] *= (0.93 + 0.04 * rib[band])[:, None]
+    hoodie = G('shirt', top, loose(ctx, 0.17, 0.2), char, rough=0.93, knit=1.6, fold=1.9, decals=decals, sheen=0.4,
+               sheen_color=(0.3, 0.3, 0.34), extra=rib_hem, rib_cuffs=1.0, snap=dict(arm=1.9, y_low=hem))
+    return [hoodie, hoodie_gear(ctx, char)] + [g for g in outfit_aleix(ctx, P) if g.name == 'pants']
+
+
+# ------------------------------------------------------------------------ Noemí: POLICÍA NACIONAL
+# The patrol work uniform of Spain's Policía Nacional as the Orden INT/430/2014 (BOE-A-2014-2997, anexo I «Uniforme
+# trabajo») lists it: «camisa polo de manga corta azul marino» (a polo with false buttons, 2009), «pantalón con
+# bolsillos exteriores en perneras azul marino», «cinturón negro», «botas negras». The emblem on the right of the chest
+# with the personal number under it (art. 14 and the 30 x 10 mm «distintivo de identificación»), the legend on the left
+# of the chest and across the back at the shoulders («POLICÍA NACIONAL» since 2021), the arm badge on the left sleeve
+# (anexo IV, 71 x 84 mm) and the divisas of a «Policía» on the shoulder straps (anexo II, figura 10).
+PN_NAVY = (0.07, 0.085, 0.15)
+PN_WHITE = (236, 238, 240, 255)
+PN_GOLD = (214, 172, 62, 255)
+PN_GOLD_D = (128, 92, 28, 255)
+PN_RED = (172, 22, 30, 255)
+PN_YELLOW = (244, 194, 0, 255)
+
+
+class MaskedDecal(Decal):
+    """A decal painted only where `keep(A)` holds (a sleeve badge must not land on the side of the chest behind it, a
+    pocket on one thigh not on the inside of the other)."""
+    def __init__(self, keep, *a, **kw):
+        super().__init__(*a, **kw)
+        self.keep = keep
+
+    def apply(self, ctx, col, height, A):
+        A2 = dict(A)
+        A2['valid'] = A['valid'] & self.keep(A)
+        super().apply(ctx, col, height, A2)
+
+
+def side_decal(img, center, facing, w, h, keep, **kw):
+    """A decal seen from outside along `facing` (a horizontal-ish direction), upright."""
+    f = np.array(facing, np.float32); f /= np.linalg.norm(f)
+    r = np.array([f[2], 0, -f[0]], np.float32)
+    r /= np.linalg.norm(r)
+    return MaskedDecal(keep, img, center, r * w / 2, (0, h / 2, 0), f, **kw)
+
+
+def flag_img(W=150, H=100):
+    im = Image.new('RGBA', (W, H), PN_RED)
+    ImageDraw.Draw(im).rectangle([0, H // 4, W, H - H // 4 - 1], fill=PN_YELLOW)
+    return im
+
+
+def crown_draw(d, cx, cy, s):
+    """The royal crown, small: a red cap under gold arches, a gold band with gems, a little orb and cross on top."""
+    d.ellipse([cx - 0.42 * s, cy - 0.45 * s, cx + 0.42 * s, cy + 0.25 * s], fill=PN_RED)
+    for k in (-0.38, -0.19, 0, 0.19, 0.38):
+        d.line([(cx + k * s, cy + 0.2 * s), (cx + k * 0.55 * s, cy - 0.42 * s)], fill=PN_GOLD, width=max(1, int(s * 0.07)))
+    d.rounded_rectangle([cx - 0.48 * s, cy + 0.12 * s, cx + 0.48 * s, cy + 0.38 * s], int(s * 0.06), fill=PN_GOLD)
+    for k in (-0.3, 0, 0.3):
+        d.ellipse([cx + k * s - 0.05 * s, cy + 0.2 * s, cx + k * s + 0.05 * s, cy + 0.3 * s], fill=(40, 120, 60, 255))
+    d.ellipse([cx - 0.08 * s, cy - 0.58 * s, cx + 0.08 * s, cy - 0.42 * s], fill=PN_GOLD)
+    d.line([(cx, cy - 0.74 * s), (cx, cy - 0.56 * s)], fill=PN_GOLD, width=max(1, int(s * 0.06)))
+    d.line([(cx - 0.07 * s, cy - 0.67 * s), (cx + 0.07 * s, cy - 0.67 * s)], fill=PN_GOLD, width=max(1, int(s * 0.06)))
+
+
+def pn_emblem_img(S=400):
+    """The Cuerpo's emblem, in gold (the injected-plastic one the work polo carries): a rayed star, the royal crown
+    over it, a disc in the middle with the arms of Spain in their colours."""
+    im = Image.new('RGBA', (S, int(S * 1.25)), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    cx, cy = S / 2, S * 0.76
+    R0, R1 = S * 0.47, S * 0.3
+    pts = []
+    for k in range(64):
+        a = np.pi * 2 * k / 64
+        r = R0 if k % 2 == 0 else R1 + (S * 0.05 if k % 4 == 1 else 0)
+        pts.append((cx + np.sin(a) * r, cy - np.cos(a) * r))
+    d.polygon(pts, fill=PN_GOLD, outline=PN_GOLD_D)
+    for k in range(32):
+        a = np.pi * 2 * k / 32
+        d.line([(cx + np.sin(a) * R1 * 0.75, cy - np.cos(a) * R1 * 0.75), (cx + np.sin(a) * R0 * 0.95, cy - np.cos(a) * R0 * 0.95)],
+               fill=PN_GOLD_D, width=max(1, S // 130))
+    d.ellipse([cx - R1 * 0.78, cy - R1 * 0.78, cx + R1 * 0.78, cy + R1 * 0.78], fill=PN_GOLD, outline=PN_GOLD_D, width=max(2, S // 80))
+    # the arms of Spain, quartered (Castile red, León white, Aragón gold and red, Navarre red) under a small crown
+    q = R1 * 0.42
+    d.rectangle([cx - q, cy - q, cx, cy], fill=PN_RED)
+    d.rectangle([cx, cy - q, cx + q, cy], fill=(236, 230, 220, 255))
+    d.rectangle([cx - q, cy, cx, cy + q], fill=PN_YELLOW)
+    for k in range(4):
+        d.line([(cx - q + q * (k + 0.5) / 4, cy), (cx - q + q * (k + 0.5) / 4, cy + q)], fill=PN_RED, width=max(1, S // 120))
+    d.rectangle([cx, cy, cx + q, cy + q], fill=PN_RED)
+    crown_draw(d, cx, S * 0.25, S * 0.3)
+    return im
+
+
+def pn_placa_img():
+    return pil_to_bgra(pn_emblem_img(300))
+
+
+def pn_number_img(number='112112'):
+    """The personal number (30 x 10 mm, on velcro): white figures on navy."""
+    W, H = 300, 100
+    im = Image.new('RGBA', (W, H), (18, 22, 40, 255))
+    d = ImageDraw.Draw(im)
+    d.rectangle([3, 3, W - 4, H - 4], outline=(60, 66, 90, 255), width=3)
+    im.alpha_composite(text_img(number, W, H, font('NotoSans-Bold.ttf', 66), fill=PN_WHITE))
+    return pil_to_bgra(im)
+
+
+def pn_chest_img():
+    """«POLICÍA NACIONAL» on two lines, a small flag beside it (the work polo's chest legend)."""
+    W, H = 720, 240
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    im.alpha_composite(text_img('POLICÍA', 560, 140, font('NotoSans-Bold.ttf', 132), fill=PN_WHITE), (0, 0))
+    im.alpha_composite(text_img('NACIONAL', 560, 100, font('NotoSans-Bold.ttf', 84), fill=PN_WHITE), (0, 140))
+    im.alpha_composite(flag_img(120, 80), (590, 30))
+    return pil_to_bgra(im)
+
+
+def pn_back_img():
+    W, H = 1400, 470
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    im.alpha_composite(text_img('POLICÍA', W, 300, font('NotoSans-Bold.ttf', 300), fill=PN_WHITE), (0, 0))
+    im.alpha_composite(text_img('NACIONAL', W, 170, font('NotoSans-Bold.ttf', 150), fill=PN_WHITE), (0, 300))
+    return pil_to_bgra(im)
+
+
+def pn_arm_img():
+    """The arm badge (anexo IV): a navy shield 71 x 84 mm, round at the bottom, the flag across its top, the gold
+    emblem in the middle and «CUERPO NACIONAL DE POLICÍA» round it, edged in gold. 4 px per mm."""
+    k = 4
+    W, H = 71 * k, 84 * k
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    m = Image.new('L', (W, H), 0)
+    dm = ImageDraw.Draw(m)
+    r = 35.5 * k
+    dm.rectangle([0, 0, W - 1, H - r], fill=255)
+    dm.ellipse([0, H - 2 * r, W - 1, H - 1], fill=255)
+    gold = Image.new('RGBA', (W, H), PN_GOLD)
+    im.paste(gold, (0, 0), m)
+    inner = m.resize((W - 2 * 3 * k // 2, H - 2 * 3 * k // 2))
+    navy = Image.new('RGBA', inner.size, (16, 20, 42, 255))
+    im.paste(navy, (3 * k // 2, 3 * k // 2), inner)
+    d = ImageDraw.Draw(im)
+    # the flag: 12 mm, red, yellow, red, under the top edge
+    y0 = 5 * k
+    d.rectangle([5 * k, y0, W - 5 * k, y0 + 3 * k], fill=PN_RED)
+    d.rectangle([5 * k, y0 + 3 * k, W - 5 * k, y0 + 9 * k], fill=PN_YELLOW)
+    d.rectangle([5 * k, y0 + 9 * k, W - 5 * k, y0 + 12 * k], fill=PN_RED)
+    em = pn_emblem_img(150).resize((int(46 * k / 1.25), 46 * k), Image.LANCZOS)
+    im.alpha_composite(em, ((W - em.width) // 2, 18 * k))
+    # the legend round the bottom
+    fnt = font('NotoSans-Bold.ttf', int(5.2 * k))
+    text = 'CUERPO NACIONAL DE POLICÍA'
+    cx, cy, rr = W / 2, H - r - 2 * k, r - 6.5 * k
+    a0, a1 = np.radians(198), np.radians(342)
+    for i, ch in enumerate(text):
+        a = a0 + (a1 - a0) * (i + 0.5) / len(text)
+        x, y = cx + np.cos(a) * rr * 1.0, cy - np.sin(a) * rr * 1.0
+        g = Image.new('RGBA', (8 * k, 8 * k), (0, 0, 0, 0))
+        ImageDraw.Draw(g).text((4 * k, 4 * k), ch, font=fnt, fill=PN_WHITE, anchor='mm')
+        g = g.rotate(np.degrees(a) + 90, resample=Image.BICUBIC)
+        im.alpha_composite(g, (int(x - 4 * k), int(y - 4 * k)))
+    return pil_to_bgra(im)
+
+
+def pn_strap_img():
+    """A shoulder strap with the slide of a «Policía» (anexo II figura 10, the left one): the crown towards the
+    neck, a laurel branch at 45 degrees, two yellow chevrons pointing to the shoulder. 120 x 50 mm, 4 px per mm."""
+    W, H = 480, 200
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    d.rounded_rectangle([4, 10, W - 4, H - 10], 30, fill=(20, 24, 44, 255))
+    st = (8, 10, 20, 255)
+    for x in range(30, W - 30, 16):
+        d.line([(x, 22), (x + 8, 22)], fill=st, width=3); d.line([(x, H - 22), (x + 8, H - 22)], fill=st, width=3)
+    d.ellipse([18, H / 2 - 16, 50, H / 2 + 16], fill=(28, 32, 54, 255), outline=st, width=3)
+    crown_draw(d, 120, H / 2 + 6, 70)
+    # the laurel branch
+    bx, by = 235, H / 2
+    stem = [(bx - 34, by + 34), (bx + 30, by - 30)]
+    d.line(stem, fill=PN_GOLD, width=5)
+    for t in (0.2, 0.4, 0.6, 0.8):
+        px, py = bx - 34 + 64 * t, by + 34 - 64 * t
+        for sg in (1, -1):
+            d.ellipse([px + sg * 9 - 7, py + sg * 9 - 4 - 8, px + sg * 9 + 7, py + sg * 9 + 4 - 8], fill=PN_GOLD)
+    for k_ in range(2):
+        x0 = 330 + k_ * 44
+        d.line([(x0, 40), (x0 + 42, H / 2), (x0, H - 40)], fill=(246, 206, 30, 255), width=18, joint='curve')
+    return pil_to_bgra(im)
+
+
+def pn_placket_img(length_dm, buttons_dm):
+    """The polo's placket with its false buttons painted on (navy, four holes): real buttons would stand inside the
+    drape below the bust."""
+    W, H = 120, int(length_dm * 360)
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    base = tuple(int(c * 255 * 0.93) for c in PN_NAVY) + (255,)
+    d.rectangle([0, 0, W, H], fill=base)
+    st = tuple(int(c * 255 * 0.55) for c in PN_NAVY) + (255,)
+    for x in (8, W - 9):
+        for y in range(0, H - 10, 10):
+            d.line([(x, y), (x, y + 6)], fill=st, width=2)
+    for y in buttons_dm:
+        py = y * 360
+        d.ellipse([W / 2 - 22, py - 22, W / 2 + 22, py + 22], fill=(26, 30, 50, 255), outline=(10, 12, 22, 255), width=4)
+        for ox, oy in ((-6, -6), (6, -6), (-6, 6), (6, 6)):
+            d.ellipse([W / 2 + ox - 3, py + oy - 3, W / 2 + ox + 3, py + oy + 3], fill=(8, 10, 18, 255))
+    a = np.array(im)
+    a[:, :3, 3] = 120; a[:, -3:, 3] = 120
+    return cv2.cvtColor(a, cv2.COLOR_RGBA2BGRA)
+
+
+def cargo_img(color):
+    """A cargo pocket with its flap (two snaps under it), double stitched."""
+    W, H = 300, 360
+    im = Image.new('RGBA', (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+    c = tuple(int(v * 255) for v in color)
+    st = tuple(int(v * 0.5) for v in c) + (255,)
+    d.rectangle([10, 70, W - 10, H - 10], fill=c + (255,))
+    for o in (18, 28):
+        for y in range(80, H - o, 12):
+            d.line([(o, y), (o, y + 6)], fill=st, width=2); d.line([(W - o, y), (W - o, y + 6)], fill=st, width=2)
+        for x in range(o, W - o, 12):
+            d.line([(x, H - o), (x + 6, H - o)], fill=st, width=2)
+    # the flap, a little wider, its shadow under it
+    d.rectangle([4, 122, W - 4, 132], fill=tuple(int(v * 0.45) for v in c) + (255,))
+    d.rectangle([4, 40, W - 4, 124], fill=tuple(int(v * 1.08) for v in c) + (255,))
+    for x in range(14, W - 14, 12):
+        d.line([(x, 112), (x + 6, 112)], fill=st, width=2)
+    for x in (W * 0.3, W * 0.7):
+        d.ellipse([x - 9, 96, x + 9, 114], fill=tuple(int(v * 0.6) for v in c) + (255,))
+    return pil_to_bgra(im)
+
+
+def pn_pants_paint(ctx, color, waist, decals):
+    """The trousers: the black belt at the waist (its buckle in front, the trousers' loops over it), slanted front
+    pockets, then the cargo pockets."""
+    belt_top, belt_bot = waist - 0.04, waist - 0.5
+    nav = np.array(color, np.float32)[::-1] * 255
+
+    def paint(ctx_, col, height, A):
+        pos, valid = A['pos'], A['valid']
+        y = pos[..., 1]
+        torso = A['legness'] < 0.6
+        belt = valid & torso & (y < belt_top) & (y > belt_bot)
+        ang = np.degrees(np.arctan2(pos[..., 0], pos[..., 2]))
+        rad = np.hypot(pos[..., 0], pos[..., 2]) + 1e-6
+        loops = np.zeros_like(belt)
+        for a in (-150, -100, -55, 55, 100, 150, 180, -180):
+            loops |= np.abs(np.radians(ang - a)) * rad < 0.06
+        col[belt] = (18, 18, 20)
+        height[belt] += 0.5
+        lp = belt & loops
+        col[lp] = nav * 0.95
+        height[lp] += 0.3
+        bk = belt & (np.abs(pos[..., 0]) < 0.32) & (pos[..., 2] > 0) & (y < belt_top - 0.03) & (y > belt_bot + 0.03)
+        col[bk] = (58, 58, 62)
+        height[bk] += 0.6
+        inner = bk & (np.abs(pos[..., 0]) < 0.22) & (y < belt_top - 0.11) & (y > belt_bot + 0.11)
+        col[inner] = (22, 22, 24)
+        # slanted front pockets: a seam from the waistband down to the side
+        for sg in (1, -1):
+            p0 = np.array([sg * 1.25, belt_bot]); p1 = np.array([sg * 1.75, belt_bot - 0.95])
+            dv = p1 - p0; L = np.linalg.norm(dv); dv /= L
+            rel = np.stack([pos[..., 0] - p0[0], y - p0[1]], -1)
+            t = rel @ dv
+            dist = np.abs(rel[..., 0] * dv[1] - rel[..., 1] * dv[0])
+            seam = valid & (pos[..., 2] > 0) & (t > 0) & (t < L) & (dist < 0.018) & (sg * pos[..., 0] > 0)
+            col[seam] = nav * 0.45
+            height[seam] -= 0.4
+        for dc in decals:
+            dc.apply(ctx_, col, height, A)
+    return paint
+
+
+def outfit_noemi_policia(ctx, P):
+    """POLICÍA NACIONAL: the navy work polo tucked into the navy trousers with leg pockets, the black belt, black
+    boots (the costume build's shoes, SHOES=shoes03)."""
+    yN, yC, yH = ctx.y_neck, ctx.y_chest, ctx.y_hip
+    V = ctx.V[:ctx.n]
+    J = lambda n: np.array(ctx.J[n]['head'], np.float32)
+    torso = (ctx.armness < 0.3) & (ctx.legness < 0.5) & (ctx.neckness < 0.2)
+    # (the bust's front-most point, above the chest joint: over the whole torso hers is her belly, which stands out
+    # further and reaches 10 cm over the navel, and the polo then clung to the bust)
+    chest = torso & (V[:, 1] > ctx.y_chest)
+    apex_y = float(V[chest][np.argmax(V[chest][:, 2]), 1])
+    waist = ctx.y_navel - 0.15
+    hem = waist - 0.1  # tucked in: the polo's hem a centimetre inside the waistband
+    top = cover_top(ctx, sleeve=0.5, hem=hem, neck=CREW)
+    p_top, p_bot = yN - 0.075, hem + 0.05
+    btn = [d for d in np.arange(0.33, p_top - p_bot - 0.25, 0.62)]
+    decals = [front_decal(ctx, pn_placket_img(p_top - p_bot, btn), 0.0, (p_top + p_bot) / 2, 0.3, p_top - p_bot, min_facing=0.3, bump=0.9),
+              front_decal(ctx, pn_placa_img(), -0.98, yC + 1.62, 0.46, 0.575, min_facing=0.3, bump=1.0),
+              front_decal(ctx, pn_number_img(), -0.98, yC + 1.23, 0.3, 0.1, min_facing=0.3, bump=0.5),
+              front_decal(ctx, pn_chest_img(), 1.0, yC + 1.62, 0.95, 0.32, min_facing=0.3, bump=0.3),
+              back_decal(ctx, pn_back_img(), 0.0, yC + 1.3, 2.6, 0.87, min_facing=0.3, bump=0.3)]
+    extra = []
+    # the shoulder straps, from the collar to the shoulder seam, seen from above
+    for side, sg in (('L', 1), ('R', -1)):
+        S = J(f'upperarm01.{side}')
+        c = np.array([sg * abs(S[0]) * 0.68, S[1], S[2]], np.float32)
+        extra.append(MaskedDecal(lambda A, sg=sg: (A['pos'][..., 0] * sg > 0.35) & (A['armness'] < 0.55), pn_strap_img(), c,
+                                 (sg * 0.6, 0, 0), (0, 0, -0.25), (0.243 * sg, 0.97, 0), min_facing=0.3, bump=0.9))
+    # the arm badge on the left sleeve, a little under the shoulder seam, facing out
+    S, E = J('upperarm01.L'), J('lowerarm01.L')
+    a = (E - S) / np.linalg.norm(E - S)
+    f = np.array([-a[1], a[0], 0], np.float32); f /= np.linalg.norm(f)
+    extra.append(MaskedDecal(lambda A: (A['armness'] > 0.5) & (A['pos'][..., 0] > 0), pn_arm_img(), S + a * np.linalg.norm(E - S) * 0.24,
+                             (0, 0, -0.355), -a * 0.42, f, min_facing=0.3, bump=0.5))
+
+    def polo_extra(ctx_, col, height, A):
+        for dc in extra:
+            dc.apply(ctx_, col, height, A)
+    polo = G('shirt', top, loose(ctx, 0.17, 0.14), PN_NAVY, rough=0.8, knit=0.55, fold=1.1, decals=decals, sheen=0.4,
+             sheen_color=(0.24, 0.27, 0.4), snap=dict(arm=0.5, y_low=hem), extra=polo_extra,
+             collar=dict(stand=0.24, leaf=0.44, gap=0.12, tip=0.22))
+    # (a uniform polo, not a fitted one: from the bust the cloth falls nearly straight, coming back to the body over
+    # the last 12 cm above the belt)
+    # (fade short: her bust ends a few centimetres over the belt, and a long fade left the cloth in under it; a tucked
+    # polo falls from the bust almost to the belt)
+    polo.drape = dict(y_top=apex_y + 0.6, y_bottom=hem, fade=0.3, slope=0.1, side=1.5, side_out=6.0, radius=1.8, z_min=0.0, soften=0.45)
+    polo.relax = 30
+    # the trousers: navy, a cargo pocket on the outside of each thigh
+    navy_p = (0.06, 0.072, 0.13)
+    pockets = []
+    for side, sg in (('L', 1), ('R', -1)):
+        Hh, K = J(f'upperleg01.{side}'), J(f'lowerleg01.{side}')
+        c = Hh + (K - Hh) * 0.55
+        pockets.append(side_decal(cargo_img(navy_p), c, (sg * 0.92, 0, 0.38), 1.3, 1.56,
+                                  lambda A, sg=sg: (A['pos'][..., 0] * sg > 0) & (A['legness'] > 0.5), min_facing=0.3, bump=1.0))
+    pants = G('pants', cover_bottom(ctx, length=1.93, waist=waist), loose(ctx, 0.17, 0, 0.16), navy_p, rough=0.86, knit=0.35,
+              fold=1.5, extra=pn_pants_paint(ctx, navy_p, waist, pockets), sheen=0.15, sheen_color=(0.3, 0.33, 0.45),
+              snap=dict(leg=1.93, y_high=waist))
+    # (straight-cut work trousers: over the front they fall from the thighs and bridge the crotch)
+    pants.drape = dict(y_top=ctx.y_hip + 0.2, y_bottom=ctx.y_hip - 2.2, fade=0.6, slope=0.22, side=1.1, radius=1.3, z_min=0.0, legs=True)
+    return [polo, pants]
+
+
+OUTFITS = dict(olsi=outfit_olsi, aleix=outfit_aleix, alejandro=outfit_alejandro, alejandro_pool=outfit_alejandro_pool, alejandro_alt=outfit_alejandro_alt, arnau=outfit_arnau, camilo=outfit_camilo,
                rafa=outfit_rafa, zapponi=outfit_zapponi, dani=outfit_dani, noemi=outfit_noemi,
-               alejandro_run=outfit_alejandro_run, camilo_gym=outfit_camilo_gym, noemi_cra=outfit_noemi_cra)
+               alejandro_run=outfit_alejandro_run, camilo_gym=outfit_camilo_gym, noemi_cra=outfit_noemi_cra, noemi_policia=outfit_noemi_policia,
+               rafa_club=outfit_rafa_club, dani_tenis=outfit_dani_tenis, zapponi_bici=outfit_zapponi_bici, aleix_gamer=outfit_aleix_gamer)

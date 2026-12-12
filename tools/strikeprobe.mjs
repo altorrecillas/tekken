@@ -15,15 +15,20 @@ const { buildCharacter } = await import(GAME + '/js/charloader.js');
 const { Rig, newPose } = await import(GAME + '/js/anim/rig.js');
 const { buildMoves } = await import(GAME + '/js/fight/moves.js');
 const { STYLES } = await import(GAME + '/js/fight/styles.js');
-const ids = (process.argv[2] || 'alejandro,aleix,camilo,rafa,zapponi,dani,noemi,orion').split(',');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
+const ids = process.argv[2] ? process.argv[2].split(',') : ['alejandro', 'aleix', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'orion', 'olsi'].filter(HAS);
 const only = process.argv[3] ? process.argv[3].split(',') : null;
 const LIMB = { handL: ['upperarm01.L', 'lowerarm01.L', 'wrist.L'], handR: ['upperarm01.R', 'lowerarm01.R', 'wrist.R'], forearmL: ['upperarm01.L', 'lowerarm01.L', 'wrist.L'], forearmR: ['upperarm01.R', 'lowerarm01.R', 'wrist.R'],
-  footL: ['upperleg01.L', 'lowerleg01.L', 'foot.L'], footR: ['upperleg01.R', 'lowerleg01.R', 'foot.R'], kneeL: ['upperleg01.L', 'lowerleg01.L', 'lowerleg01.L'], kneeR: ['upperleg01.R', 'lowerleg01.R', 'lowerleg01.R'] };
+  footL: ['upperleg01.L', 'lowerleg01.L', 'foot.L'], footR: ['upperleg01.R', 'lowerleg01.R', 'foot.R'], kneeL: ['upperleg01.L', 'lowerleg01.L', 'lowerleg01.L'], kneeR: ['upperleg01.R', 'lowerleg01.R', 'lowerleg01.R'],
+  elbowL: ['upperarm01.L', 'lowerarm01.L', 'lowerarm01.L'], elbowR: ['upperarm01.R', 'lowerarm01.R', 'lowerarm01.R'] };
 const ang = (a, b, c) => { const u = a.clone().sub(b).normalize(), v = c.clone().sub(b).normalize(); return Math.acos(Math.max(-1, Math.min(1, u.dot(v)))) * 180 / Math.PI; };
 const yawOf = (a, b) => Math.atan2(b.x - a.x, b.z - a.z) * 180 / Math.PI;
 const rows = [];
 for (const id of ids) {
-  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`)); const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`);
+  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`)); const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`);
   const ch = buildCharacter({ id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) }, () => new THREE.MeshBasicMaterial());
   const rig = new Rig(ch); const p = newPose();
   const moves = buildMoves(STYLES[id]);

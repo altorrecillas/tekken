@@ -9,6 +9,10 @@
 // phone; the average player guards, punishes and breaks throws more often.
 import fs from 'fs';
 const GAME = process.env.GAME_ROOT || decodeURIComponent(new URL('..', import.meta.url).pathname).replace(/\/$/, '');
+// (STANDIN=olsi:noemi: a fighter whose model is not built yet, measured on another fighter's body; the default
+// list leaves out the fighters without a model)
+const MESH = (id) => (process.env.STANDIN || '').split(',').map((s) => s.split(':')).find(([a]) => a === id)?.[1] || id;
+const HAS = (id) => fs.existsSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`) || (console.log(`(${id}: no model yet, left out)`), false);
 globalThis.window = globalThis; globalThis.addEventListener = () => {}; globalThis.document = { createElement: () => ({ getContext: () => null }) };
 const THREE = await import('three');
 const { buildCharacter } = await import(GAME + '/js/charloader.js');
@@ -16,7 +20,7 @@ const { Match } = await import(GAME + '/js/fight/match.js');
 const { AIController } = await import(process.env.AI || GAME + '/js/fight/ai.js');
 const { B1, B2, B3 } = await import(GAME + '/js/fight/input.js');
 const [proxy = 'novice', levelsArg = '1,2,3,4,5', nArg = '21'] = process.argv.slice(2);
-const IDS = ['alejandro', 'aleix', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'orion'];
+const IDS = ['alejandro', 'aleix', 'camilo', 'rafa', 'zapponi', 'dani', 'noemi', 'orion', 'olsi'].filter(HAS);
 // react: frames before a move is seen; block: chance to guard a move seen in time; aggr: chance to attack in a
 // close-range decision; punish, juggle, brk (throw break), tech, rage: chances; think: frames between decisions
 const PROFILES = {
@@ -64,8 +68,8 @@ class Human extends AIController {
 }
 
 const load = (id) => {
-  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.json`));
-  const buf = fs.readFileSync(`${GAME}/assets/chars/${id}/mesh.bin`);
+  const meta = JSON.parse(fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.json`));
+  const buf = fs.readFileSync(`${GAME}/assets/chars/${MESH(id)}/mesh.bin`);
   return { id, base: '', meta, bin: buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) };
 };
 const chars = {}, mat = () => new THREE.MeshBasicMaterial();

@@ -6,7 +6,7 @@ const ANN_TEXT = {
   round1: 'Ronda uno', round2: 'Ronda dos', round3: 'Ronda tres', round4: 'Ronda cuatro', round5: 'Ronda cinco',
   final: '¡Ronda final!', fight: '¡A luchar!', ko: 'K.O.', time: '¡Tiempo!', perfect: '¡Perfecto!', draw: '¡Empate!',
   win_alejandro: '¡Gana Alejandro!', win_aleix: '¡Gana Aleix!', win_camilo: '¡Gana Camilo!', win_rafa: '¡Gana Rafa!', win_zapponi: '¡Gana Zaponi!',
-  win_dani: '¡Gana Dani!', win_noemi: '¡Gana Noemí!', win_orion: '¡Gana Orión!',
+  win_dani: '¡Gana Dani!', win_noemi: '¡Gana Noemí!', win_orion: '¡Gana Orión!', win_olsi: '¡Gana Olsi!',
   punetality: '¡Puñetality!',
 };
 
@@ -58,6 +58,8 @@ const SPACES = {
 // fighters' shouts: recorded voices (assets/voice/fx, see voices.json) and a pitch per fighter
 const FIGHTER_VOICE = { alejandro: ['vb', 1.0], aleix: ['h1', 1.0], camilo: ['h0', 1.0], rafa: ['h2', 0.93], zapponi: ['h3', 0.87],
   dani: ['vb', 0.9], noemi: ['f1', 0.97],
+  // (Olsi: the same recorded woman's voice as Noemí's, a little deeper)
+  olsi: ['f1', 0.9],
   // (Orión, a machine: a deep voice made robotic as it plays, js/audio/audio.js robotFx)
   orion: ['h3', 0.8, 'robot'] };
 
@@ -131,7 +133,8 @@ export class Audio {
     });
   }
   // fetch the voices of the fighters about to fight (their shouts, their presentation and victory lines)
-  preloadVoices(ids) { for (const id of ids) { this.loadVoiceSet((FIGHTER_VOICE[id] || FIGHTER_VOICE.alejandro)[0]); this.loadLine(id, 'intro'); this.loadLine(id, 'quote'); } }
+  // (hasIntro: whether the fighter has a presentation line yet; one without it asks for no intro_<id>.mp3)
+  preloadVoices(ids, hasIntro = this.hasIntro) { for (const id of ids) { this.loadVoiceSet((FIGHTER_VOICE[id] || FIGHTER_VOICE.alejandro)[0]); if (!hasIntro || hasIntro(id)) this.loadLine(id, 'intro'); this.loadLine(id, 'quote'); } }
   // a fighter's spoken line, made by tools/quotes_tts.py: 'quote' his victory line (assets/voice/quote_<id>.mp3),
   // 'intro' his line in the fight's presentation (intro_<id>.mp3); with its loudness frame by frame, 60 a second:
   // the jaw follows it while he says it (talkLevel)

@@ -148,6 +148,7 @@ export class FightCamera {
       const f = this.focus || a;
       const fp = f.pos;
       const facing = new THREE.Vector3(Math.sin(f.yaw), 0, Math.cos(f.yaw));
+      if (this.winBehind) facing.negate(); // (?winback=1, captures: a costume's back)
       const side = new THREE.Vector3(-facing.z, 0, facing.x);
       const t = Math.min(1, this.modeT / 3);
       // framed from the fighter's own head (the letterbox eats the top of a fixed-height shot on tall fighters)

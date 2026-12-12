@@ -36,7 +36,7 @@ export async function initKTX2(renderer, cap = () => 0) {
 const normPath = (u) => { const out = []; for (const seg of u.split('/')) { if (seg === '..') out.pop(); else if (seg !== '.' && seg) out.push(seg); } return out.join('/'); };
 // a compressed texture into the one the materials already hold: its mip levels, format and size (a phone's texture
 // cap drops the top levels instead of resizing the picture: compressed, twice the cap costs less than the cap did)
-function bindCompressed(t, c) {
+export function bindCompressed(t, c) {
   let mips = c.mipmaps, w = c.image.width, h = c.image.height;
   const cap = textureCap() * 2;
   while (cap && Math.max(w, h) > cap && mips.length > 1) { mips = mips.slice(1); w = mips[0].width; h = mips[0].height; }
@@ -47,6 +47,14 @@ function bindCompressed(t, c) {
   t.generateMipmaps = false; t.flipY = false; t.premultiplyAlpha = c.premultiplyAlpha;
   t.needsUpdate = true;
 }
+
+// a KTX2 file by itself (js/stage/baked.js: the stages' textures drawn by code, baked): the compressed texture, or
+// null where there is no KTX2 here or it failed
+export function loadKTX2(url) {
+  if (!ktx2) return Promise.resolve(null);
+  return new Promise((res) => ktx2.load(url, res, undefined, () => res(null)));
+}
+export const ktx2Ready = () => !!ktx2;
 
 // a stage's picture (js/stage/*.js tex): its KTX2 when assets/ktx2.json has one (tools/ktx2assets.py stage), else
 // the picture; done() when either has arrived (or failed). Wrapping, repeat and filtering stay the caller's
