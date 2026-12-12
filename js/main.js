@@ -853,7 +853,9 @@ class Game {
       const list = this.costumeList(id), all = costumesOf(id), mine = this.mode !== 'online' || i === this.online.local;
       const ci = cosNow[i], arrows = list.length > 1 && !ready && mine;
       const locked = all.some((c) => c.champ) && !this.champUnlocked(id);
-      const cos = all.length > 1 ? `<div class="cos" data-k="${i}">${arrows ? '<b data-d="-1">◀</b>' : ''}<span>TRAJE <em>${all[ci].name}</em>${list.length > 1 ? ` <small>${list.indexOf(ci) + 1}/${list.length}</small>` : ''}</span>${arrows ? '<b data-d="1">▶</b>' : ''}${locked && !ready ? '<i title="Gana el arcade con este luchador">🔒 CAMPEÓN</i>' : ''}</div>` : '';
+      // (in two storeys between the arrows, «TRAJE 2/4» over the name: on one line a long name — TÉCNICO DE ALARMAS — sent
+      // the ▶ down onto a line of its own on a phone, behind the fighters' cards)
+      const cos = all.length > 1 ? `<div class="cos${arrows ? ' arw' : ''}" data-k="${i}">${arrows ? '<b data-d="-1">◀</b>' : ''}<span><small>TRAJE${list.length > 1 ? ` ${list.indexOf(ci) + 1}/${list.length}` : ''}${locked && !ready ? ' <i title="Gana el arcade con este luchador">· 🔒 CAMPEÓN</i>' : ''}</small><em>${all[ci].name}</em></span>${arrows ? '<b data-d="1">▶</b>' : ''}</div>` : '';
       el.innerHTML = `${who(i)}<div class="ttl">${s.title.toUpperCase()}</div><div class="big">${this.meta[id].display}</div><div class="dsc">${s.desc}</div>
         <div class="stats"><div class="stat"><b>FUERZA</b>${bar(st.power, 1.25)}</div><div class="stat"><b>VELOCIDAD</b>${bar(st.speed, 1.15)}</div><div class="stat"><b>AGUANTE</b>${bar(st.health, 200)}</div></div>
         ${cos}${ready ? '<div class="ready">¡LISTO!</div>' : ''}`;

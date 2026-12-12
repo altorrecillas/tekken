@@ -106,13 +106,18 @@ body.touchui #title .menu.vs button { background: linear-gradient(90deg, transpa
 .stat i { display: block; height: 7px; background: linear-gradient(90deg, #ff8a1c, #ffd54a); box-shadow: 0 0 8px rgba(255,160,40,.6); }
 .right .stat .trk { display: flex; justify-content: flex-end; }
 .left .ready, .right .ready { font-size: 40px; color: var(--gold); margin-top: 10px; }
-.sel-info .cos { margin-top: 10px; font-family: 'Teko'; font-size: 20px; letter-spacing: .14em; color: #d9d2c4; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+.sel-info .cos { margin-top: 10px; font-family: 'Teko'; font-size: 20px; letter-spacing: .14em; color: #d9d2c4; display: flex; align-items: center; gap: 4px; }
 .sel-info.right .cos { justify-content: flex-end; }
-.sel-info .cos em { font-style: normal; color: var(--gold); }
-.sel-info .cos small { color: #998f80; font-size: .78em; letter-spacing: .06em; }
+/* (the label in two storeys, «TRAJE 2/4» over the name; between the arrows it takes the room left and a long name
+   breaks between its words, never the arrows off their line) */
+.sel-info .cos span { display: flex; flex-direction: column; min-width: 0; line-height: 1; }
+.sel-info .cos.arw span { flex: 0 1 11em; align-items: center; text-align: center; } /* (a fixed width: the arrows stay put as the names change) */
+.sel-info.right .cos:not(.arw) span { align-items: flex-end; text-align: right; }
+.sel-info .cos em { font-style: normal; color: var(--gold); padding-top: 2px; }
+.sel-info .cos small { color: #998f80; font-size: .72em; letter-spacing: .08em; }
 .sel-info .cos b { font-family: 'Bebas'; font-weight: 400; color: var(--gold2); cursor: pointer; padding: 2px 10px; min-width: 28px; text-align: center; background: rgba(255,170,40,.08); border: 1px solid rgba(255,170,40,.25); }
 .sel-info .cos b:hover { color: #fff; background: rgba(255,170,40,.22); }
-.sel-info .cos i { font-style: normal; font-size: .72em; color: #8d8a99; margin-left: 6px; letter-spacing: .08em; }
+.sel-info .cos i { font-style: normal; color: #8d8a99; }
 #selBack { position: absolute; left: max(14px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); z-index: 2; font-family: 'Bebas'; font-size: 24px; letter-spacing: .1em; color: #eee;
   background: rgba(10,10,16,.55); border: 1px solid rgba(255,255,255,.25); padding: 6px 16px; cursor: pointer; min-height: 44px; }
 #selBack:hover { color: var(--gold); border-color: var(--gold2); }
@@ -974,7 +979,7 @@ body.touchui #pause h2 { top: 4%; }
 /* the select and stage screens: VOLVER, the costume and stage chips */
 body.touchui #selBack, body.touchui #ssBack { min-height: 46px; min-width: 112px; padding: 4px 16px; font-size: 20px; border-radius: 10px; touch-action: manipulation; }
 body.touchui .sel-info .cos b { min-height: 46px; line-height: 44px; min-width: 50px; padding: 0 12px; font-size: 1.05em; border-radius: 8px; }
-body.touchui .sel-info .cos { gap: 6px; }
+body.touchui .sel-info .cos { gap: 6px; } body.touchui .sel-info .cos em { letter-spacing: .08em; font-size: 1.15em; } body.touchui .sel-info .cos small { font-size: .82em; }
 /* (a phone browser with its address bar leaves ~300 px: five rows of tiles still fit under a smaller logo) */
 @media (max-height: 360px) {
   body.touchui #title .logo { font-size: min(8vw, 12vh); margin-top: 1vh; } body.touchui #title .logo small { display: none; }
