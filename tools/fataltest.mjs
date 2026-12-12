@@ -161,6 +161,13 @@ try {
     await at(320, 'after');
     const af = await p.evaluate(() => { const g = window.__game, f = g.fatal, L = g.match.fighters[1], h = L.ch.bones.head.getWorldPosition(new (L.pos.constructor)()); return { head: +h.y.toFixed(2), loose: f.loose.length, phone: !!g.match.fighters[0].ch.winProp?.visible }; });
     check(af.head < 0.35 && af.loose === 2 && af.phone, `the body has folded to the floor (head at ${af.head} m), the dumbbells dropped (${af.loose}), his phone out (${af.phone})`);
+  } else if (WHO === 'olsi') {
+    const gt = await atRead(80, 'guitar', () => { const f = window.__game.fatal; return { on: !!f.gtr && f.gtr.root.visible, broken: f.gtr.U.broken.value, L: !!f.holds?.L, R: !!f.holds?.R, clip: window.__game.match.fighters[1].clipName }; });
+    check(gt.on && !gt.broken && gt.L && gt.R && gt.clip === 'fatalEars', `the guitar is out, in both her hands, playing; the loser covers his ears (${gt.clip})`);
+    const sm = await atRead(F.cut + 14, 'smash', () => { const f = window.__game.fatal; return { broken: f.gtr.U.broken.value, snapped: f.gtr.snapped.filter((S) => S.line.visible).length, wound: +f.wound.U.uHwC.value.w.toFixed(3), clip: window.__game.match.fighters[1].clipName, drops: f.blood.drops.length }; });
+    check(sm.broken === 1 && sm.snapped === 3 && sm.wound > 0.02 && sm.clip === 'spinOut', `the guitar breaks on his head (${sm.snapped} strings snapped), the wound open, he spins away; ${sm.drops} drops of blood in the air`);
+    const af = await atRead(330, 'after', () => { const g = window.__game, f = g.fatal, L = g.match.fighters[1], h = L.ch.bones.head.getWorldPosition(new (L.pos.constructor)()); return { head: +h.y.toFixed(2), R: !!f.holds?.R, L: !!f.holds?.L, run: +f.gtr.U.run.value.toFixed(2), clip: L.clipName }; });
+    check(af.head < 0.3 && af.clip === 'fatalSprawl' && af.R && !af.L && af.run > 0.2, `he lies on his back (head at ${af.head} m); the guitar in her right hand, dripping (runs ${af.run})`);
   } else {
   await at(70, 'sword');
   check(await p.evaluate(() => { const f = window.__game.fatal; return !!f.sw && f.sw.group.visible && f.sw.U.grow.value > 0.99; }), 'the aloe vera sword is out in her hand');

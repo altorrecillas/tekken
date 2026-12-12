@@ -15,6 +15,10 @@ const FIELDS = [
   // hand shapes on top of the fist: ptL/R straightens the index finger (pointing, wagging it), thL/R takes the thumb
   // out of the fist (a thumbs up, a thumb on a phone's screen)
   ['ptL', 1], ['thL', 1], ['ptR', 1], ['thR', 1],
+  // flatL/R: an open hand laid flat on his own head (palms over the ears): the hand's volume thins to a palm's and the
+  // face's sphere no longer sends the wrist out in front (both are for fists: a fist kept 5 cm off the head could
+  // not cover an ear, it hung beside it with the elbows flung out)
+  ['flatL', 1], ['flatR', 1],
 ];
 export const POSE = {};
 let off = 0;
@@ -383,7 +387,8 @@ export class Rig {
     if (gr.w > 0) T.lerp(gr.p, gr.w);
     this._gripping = gr.w > 0.5;
     // keep the fist out of the face: the wrist target never enters a sphere around the face centre
-    if (this.world.head) {
+    const flat = Math.min(1, Math.max(0, p[POSE['flat' + s][0]]));
+    if (this.world.head && flat < 1) {
       const hq = this.world.head.q;
       const c = _hv.set(0, 0.09 * this.armScale, 0.04 * this.armScale).applyQuaternion(hq).add(this.world.head.p);
       const R = 0.19 * this.armScale, d = T.distanceTo(c);
@@ -399,7 +404,7 @@ export class Rig {
         // cut-off, it held a hand smoothing the hair back in front of the face and then let it jump back 20 cm
         rel.addScaledVector(fw, -fwd);
         _hv4.copy(c).add(rel).addScaledVector(fw, Math.sqrt(Math.max(0, R * R - rel.lengthSq())));
-        T.lerp(_hv4, THREE.MathUtils.smoothstep(fwd, -0.35 * R, 0));
+        T.lerp(_hv4, THREE.MathUtils.smoothstep(fwd, -0.35 * R, 0) * (1 - flat));
       }
     }
     // ... and out of the body (torso, head, thighs: volumes fitted to this character, bellies included), clear of
@@ -408,7 +413,7 @@ export class Rig {
       // the corrections (own body, opponent, gloves) are eased in time: a contact that appears or vanishes from one
       // frame to the next (the opponent's hands flashing past) must not snap the fist; they grow fast and release slowly
       const T0 = _pd1.copy(T);
-      this._clearHand(s, S, T, chest.q);
+      this._clearHand(s, S, T, chest.q, flat);
       const raw = _pd2.subVectors(T, T0), ps = this.pushS[s];
       // (the striking fist takes the full stop at once: it must land on the surface, not sink in and come out)
       if (this._stepState) ps.lerp(raw, raw.lengthSq() >= ps.lengthSq() ? (this.striking === 'hand' + s ? 1 : 0.65) : 0.22);
@@ -655,9 +660,9 @@ export class Rig {
   }
 
   // Keep the fist out of the own body (nearest surface) and stop it on the opponent's (along the strike line).
-  _clearHand(s, S, T, chestQ) {
+  _clearHand(s, S, T, chestQ, flat = 0) {
     const B = this.body.seg, V = this.vols;
-    const rh = V['hand.' + s].r * 0.8, rw = V['farm.' + s].r;
+    const rh = V['hand.' + s].r * 0.8 * (1 - 0.6 * flat), rw = V['farm.' + s].r;
     const dir = _ch1.subVectors(T, S);
     const dl = dir.length();
     if (dl < 1e-4) return;

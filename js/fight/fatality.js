@@ -27,6 +27,9 @@ import { EyeBeams, Sprites, AshPile } from '../fx/eyebeam.js';
 import { oilObjects, LENS_OIL } from '../fx/oil.js';
 import { makeGamepad, Pancake, BUTTON_COLOR } from '../fx/gamepad.js';
 import { PADP, padState, padHands } from './padpath.js';
+import { makeGuitar, syncGuitar, breakGuitar, stepGuitarBits, stepStrings, drawGuitarBits, GuitarHands } from '../fx/guitar.js';
+import { GP, gtrState, gtrPoint, gtrHandTargets, STRUMS } from './guitarpath.js';
+import { HeadWound, woundMaterials, woundUniforms } from '../fx/headwound.js';
 import { HAND_SCALE } from '../anim/body.js';
 import { POSE } from '../anim/rig.js';
 
@@ -1723,7 +1726,232 @@ const ALEIX = {
   ],
 };
 
-const MOVES = { noemi: NOEMI, camilo: CAMILO, dani: DANI, alejandro: ALEJANDRO, rafa: RAFA, zapponi: ZAPPONI, orion: ORION, aleix: ALEIX };
+// ------------------------------------------------------------------ Olsi: the guitar
+// An electric guitar out from behind her back (js/fx/guitar.js; its path and her hands on it: js/fight/guitarpath.js),
+// a few power chords through an amp nobody can see (the loser's hands over his ears), then held by the neck like a
+// bat, up over her right shoulder and swung into the left side of his head, in slow motion: the guitar splits at a
+// corner and three strings snap, he spins round through the air spraying blood and lands on his back in a pool of it
+// (js/fx/headwound.js: the blood on him); she holds the guitar up to look at it dripping, then lets it hang at her
+// side, still dripping
+const E5 = [82.41, 123.47, 164.81, 246.94], G5 = [98.0, 146.83, 196.0, 293.66], A5 = [110.0, 164.81, 220.0, 329.63];
+const OLSI = {
+  cut: GP.cut, swing: 189, land: GP.cut + 27,
+  // the chords, on her strums (guitarpath.js STRUMS: where the downstroke ends): the notes, how long they ring (s)
+  chords: [[E5, 0.21], [E5, 0.2], [E5, 0.1], [E5, 0.1], [G5, 0.2], [A5, 1.1]],
+  // the blood that flies back at her: her front, the right arm and the face
+  spat: { m: [-0.06, 1.25, 0.2, 0.24], a: [-0.24, 1.1, 0.09, 0.14], b: [-0.03, 1.55, 0.06, 0.07] },
+  prewarm(pw, W, L) {
+    const G = makeGuitar();
+    pw.temp.add(G.root); pw.temp.add(G.splinters); for (const s of G.snapped) pw.temp.add(s.line);
+    G.chunk.visible = true; G.breakFace.visible = true; for (const s of G.snapped) s.line.visible = true;
+    pw.keep(() => G.dispose());
+    for (const [mesh, , w] of woundMaterials(L, woundUniforms())) pw.proxy(mesh, w);
+  },
+  setup(d) {
+    const g = d.g, G = d.gtr = makeGuitar();
+    if (d.oil) G.U.col.value.setRGB(0.022, 0.016, 0.009);
+    g.scene.add(G.root);
+    // (what flies off it when it breaks, in the scene from the start: built behind the black with the rest)
+    for (const o of [G.splinters, ...G.snapped.map((s) => s.line)]) { o.userData.noOil = true; g.scene.add(o); }
+    d.hands = new GuitarHands(d.W.ch);
+    d.wound = new HeadWound(d.L);
+    d.W0 = (d.m.fatalW0 || d.W.pos).clone(); d.yaw = d.W.yaw;
+    d.qYaw = new THREE.Quaternion().setFromAxisAngle(UP, d.yaw);
+    d.adj = null; d.gb = new THREE.Vector3(); d.gc = new THREE.Vector3();
+    G.root.position.copy(d.W0).setY(1);
+  },
+  dispose(d) {
+    d.gtr?.dispose();
+    d.hands?.dispose();
+    d.wound?.restore();
+  },
+  // a point of the move's frame (x her left, y up, z the way she faces, from where she started) in the world, and back
+  toWorld(d, v, out) {
+    const c = Math.cos(d.yaw), s = Math.sin(d.yaw);
+    return out.set(v[0] * c + v[2] * s, v[1], -v[0] * s + v[2] * c).add(d.W0);
+  },
+  toMove(d, p) {
+    const c = Math.cos(d.yaw), s = Math.sin(d.yaw), x = p.x - d.W0.x, z = p.z - d.W0.z;
+    return [x * c - z * s, p.y, x * s + z * c];
+  },
+  // the drawn guitar a little off its path for the swing, so that its corner lands where this loser's head really is
+  // (the path is made for one of them; they are not all as tall): eased in on the way up, out after
+  adjAt(d, t) { return d.adj ? ss(160, 186, t) * (1 - ss(198, 215, t)) : 0; },
+  // the guitar where it is at time t (the move's frame to the world); its state
+  place(d, t) {
+    const D = this, G = d.gtr, S = gtrState(t), k = D.adjAt(d, t);
+    const o = k ? [S.o[0] + d.adj[0] * k, S.o[1] + d.adj[1] * k, S.o[2] + d.adj[2] * k] : S.o;
+    D.toWorld(d, o, G.root.position);
+    G.root.quaternion.copy(d.qYaw).multiply(_q1.set(S.q[0], S.q[1], S.q[2], S.q[3]));
+    G.root.updateMatrixWorld(true);
+    return S;
+  },
+  // a point of the guitar (its own metres) in the world, as placed now
+  gPoint(d, p, out) { return out.set(p[0], p[1], p[2]).applyMatrix4(d.gtr.root.matrixWorld); },
+  // the lowest of its bloody edge (where the drops come off)
+  lowest(d, out) {
+    const m = d.gtr.root.matrixWorld;
+    let best = -1e9;
+    for (const p of d.gtr.dripPts) { _w.copy(p).applyMatrix4(m); if (-_w.y > best) { best = -_w.y; out.copy(_w); } }
+    return out;
+  },
+  frame(d, t) {
+    const D = this, F = d.F, W = d.W, L = d.L, B = d.blood, g = d.g, au = g.audio, G = d.gtr;
+    if (t === 12) G.root.visible = false;
+    if (t >= GP.out) D.place(d, t);
+    // her hand behind her back; out it comes
+    if (t === 40) au.fatal?.('whoosh', W.pos, { gain: 0.5 });
+    if (t === GP.out + 2) au.fatal?.('gtrOut', W.pos);
+    // the chords (the build-up's hum gone with the first)
+    STRUMS.forEach(([f, k], i) => {
+      if (t !== f - 2) return;
+      if (i === 0) au.fatal?.('droneOff', null);
+      const [notes, dur] = D.chords[i];
+      au.fatal?.('chord', W.pos, { notes, dur, gain: k });
+    });
+    if (t === 84) au.voice?.(L, 'hurt');
+    if (t === 150) au.fatal?.('gtrMute', W.pos);
+    if (t === 158) au.fatal?.('gasp', L.pos);
+    if (t === 172) au.fatal?.('whoosh', W.pos, { gain: 0.6 });
+    if (t === D.swing) { au.voice?.(W, 'attack'); au.fatal?.('whoosh', W.pos); }
+    if (t === F.cut) D.smash(d);
+    // flying round: the blood out of the side of his head in a spiral as he spins
+    if (t > F.cut && t <= F.cut + 26) {
+      const p = d.wound.at(new THREE.Vector3()), hc = L.ch.bones.head ? L.ch.bones.head.getWorldPosition(new THREE.Vector3()) : p.clone();
+      const out = p.clone().sub(hc).setY(0).normalize().setY(0.2).normalize(), k = 1 - (t - F.cut) / 26;
+      B.spray(p, out, Math.round(6 + 18 * k), { speed: [1 + 1.5 * k, 2 + 3.5 * k], spread: 0.24, size: [0.002, 0.0085], bright: 0.3 });
+      if (t % 3 === 0) B.puff(p, 1, { size: [0.05, 0.15], speed: 0.5, life: 0.9 });
+    }
+    if (t === D.land) {
+      au.fatal?.('fall', L.pos); au.fatal?.('splat', L.pos);
+      const h = d.wound.at(new THREE.Vector3());
+      B.splat(h, 0.3, 3, B.R() * 6, 30);
+      B.spray(h, UP, 12, { speed: [0.6, 1.6], spread: 0.6, size: [0.002, 0.005] });
+      g.camCtl.shake(0.3);
+    }
+    // the pool under his head once it rests on the floor (the head bone, not the wound on the side of it), spreading
+    if (t === D.land + 14 || t === D.land + 46) {
+      const hp = L.ch.bones.head ? L.ch.bones.head.getWorldPosition(new THREE.Vector3()) : d.wound.at(new THREE.Vector3());
+      B.splat(hp, t === D.land + 14 ? 0.85 : 1.15, 3, B.R() * 6, t === D.land + 14 ? 150 : 260);
+    }
+    // (only while the head is still coming down: lying, it bleeds into the pool, which grows)
+    if (t > D.land && t < D.land + 12 && t % 4 === 0) B.dribble(d.wound.at(new THREE.Vector3()), 1);
+    // the wound and the blood on him (and on the guitar) spreading
+    if (t >= F.cut) {
+      const k = (t - F.cut) / 30, r = (t - F.cut) / 120;
+      d.wound.set(0.028 + 0.035 * Math.min(1, k), 0.02 + 0.33 * Math.min(1, r), Math.min(1, 0.7 + k));
+      G.U.bp.value.w = 0.05 + 0.07 * Math.min(1, k);
+      G.U.run.value = 0.34 * ss(F.cut + 12, F.cut + 130, t);
+      G.U.pool.value = ss(F.cut + 80, F.cut + 200, t);
+    }
+    // the guitar dripping: off its lowest point, faster at first
+    if (t > F.cut + 2 && G.root.visible) {
+      const every = t < F.cut + 60 ? 2 : t < F.cut + 180 ? 4 : 7;
+      if (t % every === 0) B.dribble(D.lowest(d, new THREE.Vector3()), 1, [0.0022, 0.0055]);
+      if (t > F.cut + 50 && t % 31 === 0) au.fatal?.('drip', D.lowest(d, new THREE.Vector3()));
+    }
+    if (t === 238) au.fatal?.('feedback', W.pos, { dur: 3.2 });
+    // the loose bits
+    if (G.loose) {
+      stepGuitarBits(G, (p, v) => au.fatal?.('woodknock', p, { power: Math.min(1, v / 4) }));
+      stepStrings(G);
+    }
+  },
+  // the guitar into his head: the crack, the blood burst out of the far side and back, the guitar breaking
+  smash(d) {
+    const D = this, g = d.g, B = d.blood, L = d.L, W = d.W, au = g.audio, G = d.gtr;
+    const hit = d.wound.at(new THREE.Vector3());
+    const c1 = D.gPoint(d, GP.impact, new THREE.Vector3());
+    D.place(d, GP.cut - 1);
+    const c0 = D.gPoint(d, GP.impact, new THREE.Vector3());
+    D.place(d, GP.cut);
+    const v = c1.clone().sub(c0).multiplyScalar(60), sw = v.clone().normalize();
+    au.fatal?.('gtrSmash', hit);
+    au.fatal?.('crunch', hit);
+    au.voice?.(L, 'ko');
+    g.effects.hitFlash = Math.max(g.effects.hitFlash, 0.6); g.effects.radial = Math.max(g.effects.radial, 0.7);
+    g.camCtl.shake(0.9);
+    breakGuitar(G, g.scene, v, () => B.R());
+    // out of the far side of his head along the swing, thick; a mist; back off the guitar towards her
+    B.spray(hit, sw.clone().setY(sw.y + 0.25).normalize(), 100, { speed: [2, 6.5], spread: 0.34, size: [0.003, 0.014], bright: 0.4 });
+    B.spray(hit, sw.clone().setY(sw.y + 0.6).normalize(), 30, { speed: [1, 3], spread: 0.6, size: [0.002, 0.006], bright: 0.8 });
+    const back = W.pos.clone().setY(hit.y).sub(hit).normalize();
+    B.spray(hit, back.setY(back.y + 0.15).normalize(), 28, { speed: [1.2, 3.2], spread: 0.35, size: [0.002, 0.007], bright: 0.5 });
+    B.puff(hit, 7, { size: [0.06, 0.2], speed: 1.3, life: 1.2 });
+    B.gore(hit, sw, 4); B.gore(hit, sw, 2, 'bone');
+    d.wound.set(0.028, 0.02, 0.7);
+    G.U.bp.value.w = 0.05; G.U.spat.value = 1;
+    d.spat.amount.value = 0.5;
+    d.lens.splash(3, 0.6);
+  },
+  draw(d, t, alpha, dt) {
+    const D = this, G = d.gtr, W = d.W, tt = Math.max(0, t);
+    if (tt >= 12) G.root.visible = tt >= GP.out;
+    // (where this loser's head is for the swing: once, when he stands afraid before it)
+    if (!d.adj && tt >= 160) {
+      const m = D.toMove(d, d.wound.at(new THREE.Vector3())), a = [m[0] - GP.hit.at[0], m[1] - GP.hit.at[1], m[2] - GP.hit.at[2]];
+      const l = Math.hypot(a[0], a[1], a[2]);
+      d.adj = l > 0.3 ? a.map((x) => x * 0.3 / l) : a;
+    }
+    if (G.root.visible && tt >= 12) {
+      const S = D.place(d, tt), k = D.adjAt(d, tt);
+      // her hands onto its neck (the path's holds, moved with it)
+      const H = gtrHandTargets(tt, S), holds = {};
+      const w = (p) => D.toWorld(d, k ? [p[0] + d.adj[0] * k, p[1] + d.adj[1] * k, p[2] + d.adj[2] * k] : p, new THREE.Vector3());
+      for (const s of ['L', 'R']) {
+        const h = H[s];
+        if (!h) continue;
+        holds[s] = h.wrist ? { wrist: w(h.wrist), w: h.w } : { p: w(h.p), axis: new THREE.Vector3(h.axis[0], h.axis[1], h.axis[2]).applyQuaternion(d.qYaw), w: h.w };
+      }
+      d.hands.apply(W, holds);
+      d.holds = holds; // (for tools/guitarprobe.mjs)
+      D.gPoint(d, [0, -0.2, 0.02], d.gc);
+      D.lowest(d, d.gb);
+    }
+    syncGuitar(G);
+    drawGuitarBits(G, alpha);
+  },
+  mid: (d) => (d.gtr?.root.visible ? d.gc.clone() : null),
+  ctx: (d) => ({ gb: d.gb.clone(), gc: d.gc.clone() }),
+  shots: [
+    // her, three quarters from her left: sizing him up
+    [0, (c, t) => ({ tp: c.at(c.wp, 1.65 - 0.15 * t, -0.85, 1.5), tl: c.wHead.clone().addScaledVector(c.right, -0.05).setY(c.wHead.y - 0.3), fov: 32, focus: c.wHead })],
+    // her face as her hand goes behind her back (the guitar comes out of shot)
+    [34, (c, t) => ({ tp: c.at(c.wp, 0.92, 0.5, c.wHead.y + 0.02), tl: c.wHead.clone().setY(c.wHead.y - 0.06), fov: 27 - 2 * t, focus: c.wHead })],
+    // round in front of her into her hands: from the front and low
+    [56, (c, t) => ({ tp: c.at(c.wp, 1.85 - 0.2 * t, -1.2, 0.95), tl: c.wp.clone().addScaledVector(c.wf, 0.2).setY(1.08), fov: 38, focus: c.wHead })],
+    // playing: low from her right, looking up at her and the guitar
+    [72, (c, t) => ({ tp: c.at(c.wp, 1.3 - 0.15 * t, 0.7, 0.62), tl: c.wp.clone().addScaledVector(c.wf, 0.2).setY(1.22), fov: 36, focus: c.prop })],
+    // her picking hand over the strings
+    [94, (c, t) => ({ tp: c.at(c.prop, 0.5, 0.2 - 0.05 * t, c.prop.y + 0.14), tl: c.prop.clone().addScaledVector(c.right, -0.04), fov: 30, focus: c.prop })],
+    // him, his hands over his ears, over her shoulder
+    [108, (c, t) => ({ tp: c.at(c.wp, -0.55, 0.38, 1.68), tl: c.lHead.clone().setY(c.lHead.y - 0.06), fov: 30, focus: c.lHead })],
+    // the last chord: her head banging, wide from the front
+    [122, (c, t) => ({ tp: c.at(c.wp, 1.7 - 0.25 * t, -1.15, 1.05), tl: c.wp.clone().addScaledVector(c.wf, 0.15).setY(1.28), fov: 40, focus: c.wHead })],
+    // hold like a bat, up over her shoulder: the two from her right, wide
+    [152, (c, t) => ({ tp: c.mid.clone().addScaledVector(c.right, 3.1 - 0.3 * t).addScaledVector(c.wf, -0.2).setY(1.45), tl: c.mid.clone().addScaledVector(c.wf, -0.15).setY(1.35), fov: 40, focus: c.wHead })],
+    // the swing, slowed: the two side on from her left at head height, his face to us: the guitar comes round the far
+    // side into his head, which snaps towards us, and the blood bursts this way; the shot pans after him as he spins away
+    // (from her right the guitar passed between us and his face: it looked like a blow to the mouth)
+    [186, (c, t) => ({ tp: c.mid.clone().addScaledVector(c.right, -1.9 + 0.25 * t).addScaledVector(c.wf, 0.15 + 0.2 * t).setY(c.lHead.y + 0.04), tl: c.lHead.clone().addScaledVector(c.wf, -0.32 + 0.5 * t).setY(c.lHead.y - 0.08 - 0.12 * t), fov: 37, focus: c.lHead })],
+    // spun round through the air: wide
+    [206, (c, t) => ({ tp: c.mid.clone().addScaledVector(c.right, 3.6).addScaledVector(c.wf, 0.7).setY(1.3 - 0.25 * t), tl: c.lp.clone().setY(1.02 - 0.45 * t), fov: 46, focus: c.lp.clone().setY(0.6) })],
+    // down: at the floor by his head, the pool
+    // (from above the spray's path, a little back: drops falling past a lens on the floor were metre-long smears; aimed
+    // at the floor under his head, where it comes to rest)
+    [224, (c, t) => ({ tp: c.lHead.clone().addScaledVector(c.right, 1.05).addScaledVector(c.wf, 0.55).setY(0.52 + 0.04 * t), tl: c.lHead.clone().addScaledVector(c.wf, 0.1).setY(0.1), fov: 42, focus: c.lHead.clone().setY(0.1) })],
+    // she holds it up and looks at it
+    [244, (c, t) => ({ tp: c.at(c.wp, 1.85 - 0.15 * t, -0.4, 1.5), tl: c.wHead.clone().addScaledVector(c.wf, 0.3).setY(c.wHead.y - 0.24), fov: 40, focus: c.gb || c.wHead })],
+    // dripping
+    [278, (c, t) => ({ tp: c.at(c.gb, 0.6, 0.25, c.gb.y + 0.1 + 0.05 * t), tl: c.gb.clone().setY(c.gb.y - 0.06 * t), fov: 30, focus: c.gb })],
+    // beyond him lying there, low: she lowers it and stands with it hanging by her side
+    [292, (c, t) => ({ tp: c.lHead.clone().addScaledVector(c.right, 0.45 - 0.08 * t).addScaledVector(c.wf, 0.95).setY(0.3 + 0.05 * t), tl: c.wp.clone().lerp(c.lHead, 0.3).setY(0.43), fov: 50, focus: c.wHead })],
+    // the end: on her, slowly rising
+    [372, (c, t) => ({ tp: c.at(c.wp, 2.2 + 0.3 * t, 0.85, 1.3 + 0.2 * t), tl: c.wp.clone().setY(1.12), fov: 34, focus: c.wHead })],
+  ],
+};
+
+const MOVES = { noemi: NOEMI, camilo: CAMILO, dani: DANI, alejandro: ALEJANDRO, rafa: RAFA, zapponi: ZAPPONI, orion: ORION, aleix: ALEIX, olsi: OLSI };
 export function fatalOf(id) { return MOVES[id] || null; }
 
 // (?fatalwarm=0: without the warm-up, to measure what it saves: tools/fatalprof.mjs)

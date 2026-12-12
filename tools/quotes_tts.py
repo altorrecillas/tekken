@@ -49,6 +49,7 @@ INTROS = {
     'dani': 'Ponte los guantes, chaval.',
     'noemi': 'Voy cargadita de áloe vera, cuidado conmigo.',
     'orion': 'Necesito la clave.',
+    'olsi': 'Hoy toca yim, y te voy a destrozar.',  # (the subtitle says «gym»: spelt as it is said, Piper reads «gym» with a jota)
 }
 
 # the line said in the fighter's PUÑETALITY

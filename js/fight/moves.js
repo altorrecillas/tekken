@@ -336,6 +336,10 @@ export function buildClips(style) {
     handL: [0.6, -0.55, -0.1], handR: [0.55, -0.6, -0.15], aimL: 0, aimR: 0, fistL: 0.2, fistR: 0.2, poleL: [0.3, -1, -0.15], poleR: [0.25, -1, -0.25],
     footL: [0.2, 0.12, 0.62], footR: [0.28, 0.1, 0.72], kneeL: [0.3, 1, 0.3], kneeR: [0.3, 1, 0.3], footRotL: [-1.1, 0.2, 0], footRotR: [-1.3, 0.4, 0], look: 0, jaw: 0.1 };
   clips.lie = C([[0, LIE], [30, { ...LIE, spine: [0.08, 0, 0] }, 'sine'], [60, LIE, 'sine']], { loop: true });
+  // ... knocked out cold on his back (a finisher): flat, the head resting on the floor turned to his right (the left
+  // side of the head up), the arms flung out (head height measured with tools/guitarprobe.mjs LOSERY)
+  const SPRAWL = { ...LIE, rootPos: [0, -0.855, -0.2], rootRot: [-1.63, -0.1, 0], spine: [-0.08, 0, 0], neck: [0.02, -0.75, 0.05], jaw: 0.3 };
+  clips.fatalSprawl = C([[0, SPRAWL], [40, { ...SPRAWL, spine: [-0.06, 0, 0] }, 'sine'], [80, SPRAWL, 'sine']], { loop: true });
   clips.land = C([
     // (the feet already point up as the body comes down: no twist of the ankles on impact)
     [0, { rootPos: [0, -0.4, -0.2], rootRot: [-1.2, -0.2, 0.1], spine: [-0.2, 0, 0], footL: [0.2, 0.4, 0.5], footR: [0.25, 0.35, 0.45], look: 0, aimL: 1, aimR: 1,
@@ -462,6 +466,19 @@ export function buildClips(style) {
     [0, FEAR0],
     [7, { rootPos: [0.005, -0.114, -0.083], handL: [0.115, -0.105, 0.345], handR: [0.135, -0.075, 0.315], neck: [0.13, 0.24, 0.05], jaw: 0.22 }, 'sine'],
     [14, FEAR0, 'sine'],
+  ], { loop: true });
+  // ... the noise of an electric guitar through a big amp (Olsi's): his hands pressed over his ears, hunched, the eyes
+  // screwed up and the head turned a little away, wincing with each chord
+  const EARS = { rootPos: [0, -0.13, -0.06], rootRot: [0.06, 0, 0], spine: [0.14, 0, 0], neck: [0.26, 0, 0.04],
+    // (the palms flat over the ears: placed from his head, the guard's channels; chosen with tools/guitarprobe.mjs EARSOLVE)
+    handL: [-0.13, 0.27, 0.17], aimL: 1, handR: [-0.13, 0.27, 0.17], aimR: 1, hgL: 1, hgR: 1, hgPosL: [0.095, -0.02, 0.05], hgPosR: [0.095, -0.02, 0.05],
+    flatL: 1, flatR: 1, fistL: 0.06, fistR: 0.06, twistL: 0.1, twistR: 0.1, wristL: [0.3, 0], wristR: [0.3, 0],
+    poleL: [0.5, -0.8, 0.4], poleR: [0.5, -0.8, 0.4], clavL: [0.12, 0], clavR: [0.12, 0],
+    footL: [0.15, 0.071, 0.06], footR: [0.17, 0.071, -0.14], footRotL: [0, 0.1, 0], footRotR: [0, 0.3, 0], kneeL: [0.12, 0, 1], kneeR: [0.16, 0, 1], jaw: 0.1 };
+  clips.fatalEars = C([
+    [0, EARS],
+    [4, { ...EARS, rootPos: [0, -0.15, -0.07], neck: [0.34, 0, 0.05], spine: [0.18, 0, 0], jaw: 0.25 }, 'out'],
+    [12, EARS, 'inout'],
   ], { loop: true });
   // ... knocked to his knees by a blow to the left of his face (a right hook): the head whips round to his right, the
   // knees go and he drops onto them, dazed, the head lolling. Kneeling: knees and shins on the floor, the toes tucked

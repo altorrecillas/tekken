@@ -295,6 +295,62 @@ export class Audio {
     if (rev) { const r = c.createGain(); r.gain.value = rev; gn.connect(r).connect(this.revSend); }
     s.start(t, off, dur);
   }
+  // ------------------------------------------------------------------ the guitar
+  // a plucked string (Karplus-Strong: a burst of noise round a delay as long as one period, softened each time
+  // round), made once per pitch and kept
+  ksBuf(f, dur) {
+    const c = this.ctx, sr = c.sampleRate, key = f.toFixed(2) + '|' + dur;
+    this.ksCache ||= new Map();
+    if (this.ksCache.has(key)) return this.ksCache.get(key);
+    const n = Math.floor(dur * sr), b = c.createBuffer(1, n, sr), d = b.getChannelData(0);
+    const N = Math.max(2, Math.round(sr / f)), line = new Float32Array(N);
+    let lp = 0;
+    for (let i = 0; i < N; i++) { lp = lp * 0.35 + (Math.random() * 2 - 1) * 0.65; line[i] = lp; }
+    const damp = 0.4985 + 0.0014 * Math.min(1, 110 / f);
+    for (let i = 0, j = 0; i < n; i++) {
+      const a = line[j], k = j + 1 === N ? 0 : j + 1;
+      d[i] = a;
+      line[j] = (a + line[k]) * damp;
+      j = k;
+    }
+    this.ksCache.set(key, b);
+    return b;
+  }
+  // the amp's overdrive: a soft clip
+  gtrCurve() {
+    if (this._gtrCurve) return this._gtrCurve;
+    const n = 2048, cv = new Float32Array(n);
+    for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1; cv[i] = Math.tanh(4.5 * x) / Math.tanh(4.5); }
+    return (this._gtrCurve = cv);
+  }
+  // notes strummed (each `spread` s after the last, low to high), through the amp and its speaker (clean: dry);
+  // ringing `dur` s, then choked; bend: cents the pitch falls by over the first half second
+  pluck(t, notes, { dur = 0.3, gain = 0.3, spread = 0.01, clean = false, bend = 0, out }) {
+    const c = this.ctx, mix = c.createGain(); mix.gain.value = 1;
+    notes.forEach((f, i) => {
+      const s = c.createBufferSource(); s.buffer = this.ksBuf(f, Math.min(3, dur + 0.4));
+      if (bend) { s.detune.setValueAtTime(0, t); s.detune.linearRampToValueAtTime(bend, t + 0.5); }
+      const g = c.createGain(); g.gain.value = 0.5 + 0.5 * (1 - i / notes.length);
+      s.connect(g).connect(mix);
+      s.start(t + i * spread); s.stop(t + dur + 0.45);
+    });
+    let node = mix;
+    if (!clean) {
+      const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 80;
+      const pre = c.createGain(); pre.gain.value = 9;
+      const sh = c.createWaveShaper(); sh.curve = this.gtrCurve(); sh.oversample = '4x';
+      // (the speaker: no highs above 4 kHz, a bump in the low mids, the boxy mids pulled down)
+      const cab = c.createBiquadFilter(); cab.type = 'lowpass'; cab.frequency.value = 3800; cab.Q.value = 0.9;
+      const lo = c.createBiquadFilter(); lo.type = 'peaking'; lo.frequency.value = 140; lo.gain.value = 5; lo.Q.value = 0.9;
+      const mid = c.createBiquadFilter(); mid.type = 'peaking'; mid.frequency.value = 650; mid.gain.value = -4; mid.Q.value = 0.8;
+      node = mix.connect(hp).connect(pre).connect(sh).connect(cab).connect(lo).connect(mid);
+    }
+    const env = c.createGain();
+    env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(gain, t + 0.004);
+    env.gain.setValueAtTime(gain, t + dur); env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.12);
+    node.connect(env).connect(out);
+    const r = c.createGain(); r.gain.value = 0.25; env.connect(r).connect(this.revSend);
+  }
   // ------------------------------------------------------------------ primitives
   noise(t, dur, { type = 'bandpass', f0 = 1000, f1 = null, q = 1, gain = 0.5, attack = 0.002, out, rev = 0.2 }) {
     const c = this.ctx;
@@ -835,6 +891,47 @@ export class Audio {
       // a drop into the pool at the pit's bottom: a small wet plink, echoing
       const f = 900 + Math.random() * 500;
       this.tone(t, 0.12, { type: 'sine', f0: f, f1: f * 2.1, gain: 0.05, attack: 0.002, out, rev: 0.8 });
+    } else if (kind === 'gtrOut') {
+      // an electric guitar swung out from behind her: the air, the strings brushed (not plugged in yet: dry)
+      this.noise(t, 0.3, { type: 'bandpass', f0: 600, f1: 1800, q: 1, gain: 0.14, attack: 0.1, out, rev: 0.15 });
+      this.pluck(t + 0.12, [82.41, 110, 146.83, 196, 246.94, 329.63], { dur: 0.9, gain: 0.08, spread: 0.022, clean: true, out });
+    } else if (kind === 'chord') {
+      // a power chord through a big distorted amp, strummed down (o.notes: Hz, o.dur: how long it rings, o.gain)
+      this.pluck(t, o.notes, { dur: o.dur ?? 0.25, gain: 0.32 * (o.gain ?? 1), spread: 0.009, out });
+    } else if (kind === 'gtrMute') {
+      // the strings stopped with the hand: a short choked scrape
+      this.noise(t, 0.09, { type: 'bandpass', f0: 1400, q: 2, gain: 0.08, out, rev: 0.1 });
+    } else if (kind === 'gtrSmash') {
+      // the guitar into a head: the body cracking and splitting, the open strings crashing through the amp and bent
+      // as the neck gives, three of them snapping, a hollow boom of the body
+      this.tone(t, 0.8, { f0: 92, f1: 34, gain: 0.85, out, dist: true, rev: 0.55 });
+      this.tone(t, 0.35, { type: 'triangle', f0: 210, f1: 120, gain: 0.35, out, rev: 0.4 });
+      for (let k = 0; k < 10; k++) this.noise(t + k * 0.009 + Math.random() * 0.008, 0.045, { type: 'bandpass', f0: 1100 + Math.random() * 3200, q: 2.2, gain: 0.5 - k * 0.035, out, rev: 0.3 });
+      this.noise(t + 0.005, 0.45, { type: 'lowpass', f0: 3500, f1: 260, q: 2, gain: 0.6, attack: 0.003, out, rev: 0.45 });
+      this.pluck(t + 0.004, [82.41, 110, 146.83, 196, 246.94, 329.63], { dur: 1.3, gain: 0.5, spread: 0.004, bend: -500, out });
+      for (let k = 0; k < 3; k++) {
+        const a = t + 0.03 + k * 0.045 + Math.random() * 0.02, f = 2200 + Math.random() * 1400;
+        this.tone(a, 0.22, { type: 'sine', f0: f, f1: f * 0.25, gain: 0.1, attack: 0.001, out, rev: 0.4 });
+        this.noise(a, 0.012, { type: 'highpass', f0: 4000, gain: 0.3, out, rev: 0.2 });
+      }
+      if (rec) { this.take('thudH', t, { out, gain: 1.0, rate: 0.7, rev: 0.5 }); this.take('punchH', t, { out, gain: 0.8, rate: 0.75, rev: 0.4 }); }
+    } else if (kind === 'feedback') {
+      // the amp left on: a high whine swelling and wavering, then dying away
+      const dur = o.dur ?? 3, f = 1318.5;
+      const osc = c.createOscillator(); osc.type = 'sine'; osc.frequency.setValueAtTime(f, t);
+      const vib = c.createOscillator(), vg = c.createGain(); vib.frequency.value = 5.2; vg.gain.value = 6; vib.connect(vg).connect(osc.frequency);
+      const sh = c.createWaveShaper(); sh.curve = this.gtrCurve(); sh.oversample = '2x';
+      const pre = c.createGain(); pre.gain.value = 2.5;
+      const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 4200;
+      const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.05, t + dur * 0.45); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      osc.connect(pre).connect(sh).connect(lp).connect(g).connect(out);
+      const r = c.createGain(); r.gain.value = 0.4; g.connect(r).connect(this.revSend);
+      osc.start(t); vib.start(t); osc.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+    } else if (kind === 'woodknock') {
+      // a piece of the guitar on the floor: a dry wooden knock
+      const p = o.power ?? 1;
+      this.tone(t, 0.09, { type: 'triangle', f0: 420, f1: 260, gain: 0.25 * p, out, rev: 0.2 });
+      this.noise(t, 0.04, { type: 'bandpass', f0: 1600, q: 2, gain: 0.25 * p, out, rev: 0.2 });
     } else if (kind === 'whistle') {
       // a whistle through two fingers: a shrill rising note, a dip, up again
       const w = c.createOscillator(), wg = c.createGain(), bp = c.createBiquadFilter();

@@ -395,7 +395,7 @@ class Game {
           history.replaceState(history.state, '', u.pathname + u.search + u.hash);
           if (/^\d{4}$/.test(join)) this.online.openLink(join);
         }
-        if (q.get('screen') === 'select') { this.mode = 'arcade'; this.toSelect(); }
+        if (q.get('screen') === 'select') { this.mode = 'arcade'; this.toSelect(); if (ROSTER.includes(q.get('cur'))) { this.sel.i[0] = ROSTER.indexOf(q.get('cur')); this.refreshSel(); } }
         // (captures: the stage select, after a versus pick: ?frames=0&screen=stage[&cur=<n>])
         if (q.get('screen') === 'stage') { this.mode = 'versus'; this.toSelect(); this.sel.i = [1, 4]; this.sel.done = [true, true]; this.toStageSelect(); if (q.get('cur')) this.stageCursor(+q.get('cur'), true); }
         if (q.get('frames') === '0') setTimeout(() => (window.__ready = true), 2500);

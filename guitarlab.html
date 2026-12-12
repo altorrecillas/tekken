@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Guitarra de Olsi</title>
+<style>html,body{margin:0;height:100%;background:#1a1b1e;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"./vendor/three/build/three.module.js","three/addons/":"./vendor/three/jsm/"}}</script>
+</head>
+<body>
+<script type="module">
+// the guitar of Olsi's PUÑETALITY (js/fx/guitar.js) on its own: ?az=&el=&dist=&ty=&w=&h=
+//   &blood=0..1 (the patch round the corner that hits; with it, the runs down the body and the pool at its bottom)
+//   &broken=1 (the corner gone, the break's raw wood, three strings off)
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { makeGuitar, syncGuitar } from './js/fx/guitar.js';
+const q = new URLSearchParams(location.search);
+const W = +q.get('w') || innerWidth, H = +q.get('h') || innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.setPixelRatio(1); renderer.toneMapping = THREE.AgXToneMapping; renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x2a2c30);
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture; scene.environmentIntensity = 0.6;
+const key = new THREE.DirectionalLight(0xfff1e0, 2.4); key.position.set(1.5, 3, 2.0); key.castShadow = true; scene.add(key);
+const rim = new THREE.DirectionalLight(0xbfd8ff, 1.2); rim.position.set(-2, 2, -2.5); scene.add(rim);
+const G = makeGuitar();
+scene.add(G.root);
+const bl = +(q.get('blood') || 0);
+if (bl > 0) { G.U.bp.value.w = 0.12 * Math.min(1, bl * 2); G.U.run.value = 0.34 * bl; G.U.spat.value = bl; G.U.pool.value = Math.max(0, bl * 1.5 - 0.5); }
+if (q.get('broken')) { G.U.broken.value = 1; G.breakFace.visible = true; for (const i of [3, 4, 5]) G.strings[i].mesh.visible = false; }
+syncGuitar(G);
+const az = +(q.get('az') ?? 0), el = +(q.get('el') ?? 0.2), dist = +(q.get('dist') ?? 1.9), ty = +(q.get('ty') ?? 0.1);
+const cam = new THREE.PerspectiveCamera(30, W / H, 0.01, 20);
+cam.position.set(Math.sin(az) * Math.cos(el) * dist, ty + Math.sin(el) * dist, Math.cos(az) * Math.cos(el) * dist);
+cam.lookAt(0, ty, 0);
+function frame() { if (window.__stopped) return; renderer.render(scene, cam); if (window.__stopAfterNext) { window.__stopped = true; return; } requestAnimationFrame(frame); }
+frame();
+setTimeout(() => (window.__ready = true), 800);
+</script>
+</body>
+</html>

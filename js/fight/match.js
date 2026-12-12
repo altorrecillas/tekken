@@ -376,6 +376,7 @@ export class Match {
       if (f === W && F.orbit) this.fatalOrbit(W, L, F);
       if (f === W && F.move) this.fatalMove(W, F);
       if (f === L && F.fling) this.fatalFling(W, L, F);
+      if (f === L && F.spin) this.fatalSpin(L, F);
       if (f === W && F.ride) this.fatalRide(W, F);
       if (f === W) W.fatalGrip = F.grip ? this.fatalGripAt(F.grip) : null;
       f.animate();
@@ -404,6 +405,16 @@ export class Match {
     const kh = 1 - Math.pow(1 - k, 1.5);
     const y = W.yaw, d = G.dist * kh;
     L.pos.set(this.fatalL0.x + Math.sin(y) * d, G.yEnd * k * k + 4 * G.h * k * (1 - k), this.fatalL0.z + Math.cos(y) * d);
+  }
+
+  // the loser turned round where he flies (styles.js fatal.spin {from, N, turn}: turn radians over N frames, fast at
+  // first and slowing, as a spin-out knockdown turns him; -2π: once round to his right), from facing the winner as he
+  // stood. From the frame alone, as the fling
+  fatalSpin(L, F) {
+    const S = F.spin, t = this.pt, W0 = this.fatalW0, L0 = this.fatalL0;
+    if (!W0 || !L0 || t < S.from) return;
+    const k = Math.min(1, (t - S.from) / S.N);
+    L.yaw = Math.atan2(W0.x - L0.x, W0.z - L0.z) + S.turn * (1 - (1 - k) * (1 - k));
   }
 
   // a ride (styles.js fatal.ride): his place on a smooth curve through keys [frame, along, side] (metres from where he

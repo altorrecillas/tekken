@@ -1,5 +1,6 @@
 // Per-fighter fighting styles: stance variations, stats, unique moves, intros and victory poses.
 import { PADP, PAD_MOVE, padGrips } from './padpath.js';
+import { GP, GTR_MOVE, gtrGrips } from './guitarpath.js';
 const GUARD_L = [0.02, 0.2, 0.62], GUARD_R = [-0.08, 0.3, 0.44];
 
 const RESET = { rootPos: [0, -0.075, -0.02], rootRot: [0.06, -0.45, 0], spine: [0.1, 0.12, 0], neck: [0.16, 0.2, 0],
@@ -1787,21 +1788,24 @@ export const STYLES = {
     // into her guard
     intro: [
       [0, { rootPos: [0, 0, 0], rootRot: [0, 0.1, 0], spine: [0, 0, 0], neck: [0.1, 0, 0], handL: [0.2, -0.88, 0.1], handR: [0.2, -0.88, 0.1], aimL: 1, aimR: 1, fistL: 0.3, fistR: 0.3, footL: [0.16, 0.071, 0.04], footR: [0.16, 0.071, -0.02], footRotL: [0, 0.15, 0], footRotR: [0, 0.2, 0], kneeL: [0.1, 0, 1], kneeR: [0.1, 0, 1] }],
-      [12, { clavL: [0.3, 0.05], clavR: [0.3, 0.05], neck: [0.04, 0, 0] }, 'inout'],
-      [22, { clavL: [-0.04, -0.12], clavR: [-0.04, -0.12], neck: [0.12, 0, 0] }, 'inout'],
-      [30, { clavL: [0.24, 0.0], clavR: [0.24, 0.0] }, 'inout'],
-      [40, { clavL: [0, 0], clavR: [0, 0], neck: [0.1, 0.3, 0] }, 'inout'],
-      [52, { neck: [0.1, -0.3, 0] }, 'inout'],
+      // (timed to her line «Hoy toca gym, y te voy a destrozar»: the shoulders over «hoy toca gym», the look round
+      // over «y te voy a», the knuckles knocked on «des-tro-»)
+      [16, { clavL: [0.3, 0.05], clavR: [0.3, 0.05], neck: [0.04, 0, 0] }, 'inout'],
+      [28, { clavL: [-0.04, -0.12], clavR: [-0.04, -0.12], neck: [0.12, 0, 0] }, 'inout'],
+      [38, { clavL: [0.24, 0.0], clavR: [0.24, 0.0] }, 'inout'],
+      [50, { clavL: [0, 0], clavR: [0, 0], neck: [0.1, 0.3, 0] }, 'inout'],
+      [66, { neck: [0.1, -0.3, 0] }, 'inout'],
       // the fists up in front of her chest, knuckles to knuckles, twice
-      [62, { neck: [0.16, 0, 0], handL: [0.0, -0.2, 0.575], handR: [0.0, -0.2, 0.545], aimL: 1, aimR: 1, fistL: 1, fistR: 1, twistL: 0.3, twistR: 0.3, poleL: [1, -0.4, -0.2], poleR: [1, -0.4, -0.2] }, 'inout'],
-      [67, { handL: [-0.065, -0.2, 0.575], handR: [-0.065, -0.2, 0.545] }, 'in'],
-      [72, { handL: [0.04, -0.2, 0.575], handR: [0.04, -0.2, 0.545] }, 'out'],
-      [77, { handL: [-0.065, -0.2, 0.575], handR: [-0.065, -0.2, 0.545] }, 'in'],
-      [84, { handL: [-0.02, -0.18, 0.575], handR: [-0.02, -0.18, 0.545], neck: [0.12, 0, 0] }, 'out'],
-      [100, null, 'inout'],
+      [94, { neck: [0.16, 0, 0], handL: [0.0, -0.2, 0.575], handR: [0.0, -0.2, 0.545], aimL: 1, aimR: 1, fistL: 1, fistR: 1, twistL: 0.3, twistR: 0.3, poleL: [1, -0.4, -0.2], poleR: [1, -0.4, -0.2] }, 'inout'],
+      [100, { handL: [-0.065, -0.2, 0.575], handR: [-0.065, -0.2, 0.545] }, 'in'],
+      [106, { handL: [0.04, -0.2, 0.575], handR: [0.04, -0.2, 0.545] }, 'out'],
+      [112, { handL: [-0.065, -0.2, 0.575], handR: [-0.065, -0.2, 0.545] }, 'in'],
+      [120, { handL: [-0.02, -0.18, 0.575], handR: [-0.02, -0.18, 0.545], neck: [0.12, 0, 0] }, 'out'],
+      [136, null, 'inout'],
     ],
     title: 'Elhigolechorrea', desc: 'Pega fuerte y sin rodeos: empujones que te sacan del sitio, ganchos que te tumban y patadas a la pierna.',
     say: '¿Te gusta chichi?', sayAt: 78, sayLen: 86, // (the line spoken on winning: tools/quotes_tts.py)
+    introSay: 'Hoy toca gym, y te voy a destrozar.', introLen: 133, // (the line said in the fight's presentation, frames until the voice ends: tools/quotes_tts.py --intro)
     stats: { health: 190, walk: 1.1, weight: 1.22, power: 1.12, speed: 0.99 },
     hairSway: 0.3, // how far the hair swings with the head: a bun (js/anim/hairsway.js)
     clothSway: 0.2, // how far the hem swings with the hips: a sweatshirt's ribbed hem (js/anim/clothsway.js)
@@ -1917,6 +1921,92 @@ export const STYLES = {
         advance: [[0, 0], [5, 0.04], [15, 0.12], [42, 0.1]], sfx: 'kick',
       },
     }),
+    // PUÑETALITY (user: «que saque una guitarra y te dé un golpe con ella y quede todo lleno de sangre y la guitarra
+    // chorreando»): an electric guitar out from behind her back, a few power chords (the loser's hands over his ears),
+    // then gripped by the neck like a bat, up over her right shoulder and swung into the side of his head: he spins
+    // round through the air spraying blood and lands on his back; the guitar, broken at a corner, drips. The guitar's
+    // path and her hands on it: js/fight/guitarpath.js; what is drawn: js/fight/fatality.js OLSI, js/fx/guitar.js
+    fatal: {
+      len: 560, cut: GP.cut, title: 404, dist: GP.dist, slow: [[189, 193, 207, 236, 0.22]],
+      victim: [[44, 'fatalFear', 12], [78, 'fatalEars', 8], [150, 'fatalFear', 10], [GP.cut, 'spinOut', 1], [GP.cut + 22, 'land', 2], [GP.cut + 31, 'fatalSprawl', 8]],
+      // (the blow turns him round a full circle to his right as he flies back off his feet)
+      spin: { from: GP.cut, N: 22, turn: -2 * Math.PI },
+      fling: { from: GP.cut, to: GP.cut + 22, dist: 1.0, h: 0.34, yEnd: 0, floor: 0 },
+      move: GTR_MOVE,
+      grip: gtrGrips(),
+      clip: [
+        [0, { rootPos: [0, -0.02, 0], rootRot: [0, -0.12, 0], spine: [-0.02, 0.04, 0], neck: [0.1, 0.1, 0], handL: [0.22, -0.86, 0.06], handR: [0.22, -0.86, 0.06], aimL: 1, aimR: 1, fistL: 0.45, fistR: 0.45, twistL: 0, twistR: 0, thL: 0, thR: 0, ptL: 0, ptR: 0,
+          poleL: [0.2, -1, -0.5], poleR: [0.2, -1, -0.5], wristL: [0, 0], wristR: [0, 0], clavL: [0, 0], clavR: [0, 0],
+          footL: [0.15, 0.071, 0.1], footR: [0.16, 0.071, -0.1], footRotL: [0, 0.1, 0], footRotR: [0, 0.25, 0], kneeL: [0.1, 0, 1], kneeR: [0.12, 0, 1] }],
+        // her head tilted at the loser, sizing him up
+        [16, { neck: [0.06, 0.16, -0.2] }, 'inout'],
+        [28, { neck: [0.1, 0.12, 0.05] }, 'inout'],
+        // the right hand behind her back, to the guitar's neck
+        [42, { handR: [0.17, -0.83, -0.3], poleR: [0.5, -0.6, -0.6], fistR: 0.7, twistR: -0.25, wristR: [0, -0.8], rootRot: [0, -0.26, 0], spine: [0.02, -0.06, 0], neck: [0.08, 0.2, 0] }, 'inout'],
+        [46, { fistR: 0.8 }, 'inout'],
+        // out it comes, swung round in front of her (her right hand on its neck: fatal.grip)
+        [54, { rootRot: [0, -0.1, 0], spine: [0.0, 0.04, 0], neck: [0.14, 0.04, 0], poleR: [0.3, -1, -0.3], handR: [0.25, -0.62, 0.3], twistR: 0, wristR: [0, -0.6] }, 'inout'],
+        // into her hands: the left round the neck, the right over the strings; her feet apart, knees soft
+        [64, { rootPos: [0, -0.05, 0], rootRot: [0.03, 0.06, 0], spine: [0.08, 0.1, 0], neck: [0.3, 0.22, 0],
+          handL: [0.34, -0.29, 0.57], fistL: 0.6, twistL: -2, wristL: [0, -0.2], poleL: [0.3, -1, -0.3], handR: [-0.33, -0.59, 0.55], fistR: 0.85, twistR: 0.3, wristR: [0.3, 0.2], poleR: [0.8, 0.5, -0.3],
+          footL: [0.18, 0.071, 0.14], footR: [0.19, 0.071, -0.13], footRotL: [0, 0.15, 0], footRotR: [0, 0.3, 0], kneeL: [0.14, 0, 1], kneeR: [0.15, 0, 1] }, 'inout'],
+        // playing: the head nodding with the strums, looking down at the neck
+        [74, { neck: [0.34, 0.25, 0] }, 'inout'],
+        [80, { neck: [0.42, 0.22, 0], rootPos: [0, -0.065, 0] }, 'in'],
+        [88, { neck: [0.3, 0.24, 0], rootPos: [0, -0.05, 0] }, 'inout'],
+        [92, { neck: [0.4, 0.22, 0], rootPos: [0, -0.06, 0] }, 'in'],
+        [100, { neck: [0.3, 0.24, 0], rootPos: [0, -0.05, 0] }, 'inout'],
+        [104, { neck: [0.42, 0.22, 0], rootPos: [0, -0.065, 0] }, 'in'],
+        [112, { neck: [0.32, 0.26, 0.04], rootPos: [0, -0.05, 0] }, 'inout'],
+        [116, { neck: [0.42, 0.22, 0], rootPos: [0, -0.065, 0] }, 'in'],
+        // the last chord held: she bangs her head to it
+        [124, { neck: [0.1, 0.12, 0], spine: [0.02, 0.08, 0], rootPos: [0, -0.04, 0] }, 'inout'],
+        [128, { neck: [0.6, 0.1, 0], spine: [0.16, 0.1, 0], rootPos: [0, -0.075, 0] }, 'in'],
+        [134, { neck: [0.0, 0.08, 0], spine: [0.04, 0.08, 0], rootPos: [0, -0.05, 0] }, 'inout'],
+        [140, { neck: [0.6, 0.1, 0], spine: [0.16, 0.1, 0], rootPos: [0, -0.075, 0] }, 'in'],
+        [146, { neck: [0.02, 0.08, 0], spine: [0.04, 0.08, 0], rootPos: [0, -0.05, 0] }, 'inout'],
+        // a look at him over it
+        [152, { neck: [0.12, 0.05, 0], spine: [0.06, 0.04, 0] }, 'inout'],
+        // her right hand up onto the neck, then the left off it and on again nearer the headstock: a bat's grip
+        [153, { handR: [-0.3, -0.2, 0.75], fistR: 0.4, twistR: -0.8, wristR: [0, 0] }, 'out'],
+        [157, { handR: [-0.07, -0.16, 0.31], fistR: 0.75, twistR: -2, wristR: [0, -0.8], poleR: [0.6, -0.6, -0.4],
+          handL: [0.34, -0.29, 0.57], fistL: 0.6, twistL: -2, wristL: [0, -0.2], poleL: [0.3, -1, -0.3] }, 'sine'],
+        [160, { handL: [-0.2, -0.2, 0.62], fistL: 0.4, twistL: 1.75, wristL: [0, -0.6] }, 'inout'],
+        [164, { handL: [-0.4, -0.29, 0.52], fistL: 0.75, twistL: 1.75, wristL: [0, -0.6], poleL: [0.4, -1, -0.2], twistR: -2, wristR: [0, -0.6] }, 'inout'],
+        // up and over her right shoulder: the trunk turned right, the weight back
+        [174, { rootPos: [0, -0.05, -0.02], rootRot: [0, -0.55, 0], spine: [-0.04, -0.22, 0], neck: [0.1, 0.5, 0], handR: [0.12, 0.12, 0.12], handL: [-0.5, 0.0, -0.05], poleR: [0.8, -0.3, -0.5], poleL: [0.4, -0.8, -0.4], twistL: 1.5, wristL: [0, -0.8], twistR: -1.75, wristR: [0, -0.8],
+          footL: [0.16, 0.071, 0.2], footR: [0.2, 0.071, -0.16], footRotL: [0, 0.3, 0], footRotR: [0, 0.5, 0], kneeL: [0.12, 0, 1], kneeR: [0.16, 0, 1] }, 'inout'],
+        [182, { rootPos: [0, -0.07, -0.03], rootRot: [0, -0.7, 0], spine: [-0.07, -0.32, 0], neck: [0.12, 0.62, 0], handR: [0.12, 0.15, 0.1], handL: [-0.54, 0.05, -0.14], twistL: 1.75, twistR: -1.5 }, 'inout'],
+        // the swing: a lunge onto the front foot, the hips and the trunk round to the left, the arms out at the head
+        [189, { rootPos: [0, -0.1, 0.02], rootRot: [0.02, -0.4, 0], spine: [0.02, -0.18, 0], neck: [0.12, 0.38, 0], handR: [0.05, -0.05, 0.4], handL: [-0.4, -0.05, 0.3], twistL: 2, wristL: [0, -0.2], twistR: -2, wristR: [0, -0.8],
+          footL: [0.16, 0.1, 0.24], footR: [0.21, 0.071, -0.3], kneeL: [0.12, 0.2, 1] }, 'in'],
+        [GP.cut, { rootPos: [0, -0.13, 0.04], rootRot: [0.08, -0.1, 0], spine: [0.1, -0.05, 0], neck: [0.16, 0.2, 0], handR: [-0.11, 0.1, 0.83], handL: [-0.43, 0.06, 0.65], twistL: 2.5, wristL: [0, -0.6], twistR: -2, wristR: [0, 0.4],
+          footL: [0.17, 0.071, 0.25], footR: [0.21, 0.071, -0.42], footRotL: [0, 0.1, 0], footRotR: [0, 0.6, 0], kneeL: [0.14, 0, 1], kneeR: [0.18, 0, 1] }, 'out'],
+        // through, round to her left and down
+        [206, { rootPos: [0, -0.14, 0.04], rootRot: [0.12, 0.2, 0], spine: [0.16, 0.12, 0], neck: [0.2, 0.0, 0], handR: [-0.35, -0.1, 0.65], handL: [-0.05, -0.15, 0.6], wristL: [0, 0.2], wristR: [0, 0.8] }, 'out'],
+        [216, { rootPos: [0, -0.12, 0.03], rootRot: [0.1, 0.5, 0], spine: [0.12, 0.3, 0], neck: [0.25, -0.25, 0], handR: [-0.45, -0.35, 0.45], handL: [0.1, -0.4, 0.45], wristL: [0, 0] }, 'inout'],
+
+        // (the elbows set for the hand-off: the left out and up as it tosses the neck, the right under it to go up)
+        [222, { poleL: [0.4, 0.4, 0.2], wristL: [0, 0.2], poleR: [0.7, -1, -0.25] }, 'sine'],
+        // (the left hand, having tossed it, drops back out of the guitar's way and down by her side; the right goes
+        // up in front, open, where the neck will come: it catches it)
+        [224, { handL: [0.2, -0.2, 0.15], fistL: 0.4, twistL: 0.8, poleL: [0.6, -0.6, -0.4], wristL: [0, 0],
+          handR: [-0.25, 0.14, 0.72], fistR: 0.25, twistR: -2.5, wristR: [0, 0.2], poleR: [0.9, 0.1, -0.2] }, 'out'],
+        [229, { handL: [0.3, -0.45, 0.08], fistL: 0.5 }, 'sine'],
+        // up: the guitar hanging from her right hand before her face, her head bent to look at it, the left arm loose
+        // at her side; the back foot up
+        [236, { rootPos: [0, -0.03, 0], rootRot: [0, -0.05, 0], spine: [0.0, -0.04, 0], neck: [0.36, -0.18, 0.06], handR: [0.05, 0.02, 0.62], twistR: -1, wristR: [0, 0.8], fistR: 0.8, poleR: [0.4, -1, -0.3],
+          handL: [0.2, -0.92, 0.08], fistL: 0.35, twistL: 0.3, poleL: [0.3, -1, -0.3],
+          footL: [0.15, 0.071, 0.12], footR: [0.17, 0.071, -0.1], footRotL: [0, 0.15, 0], footRotR: [0, 0.3, 0], kneeL: [0.1, 0, 1], kneeR: [0.12, 0, 1] }, 'inout'],
+        // (turning it a little in her hand to look at it: the head tilts with it)
+        [262, { neck: [0.34, -0.14, 0.12] }, 'sine'],
+        [290, { neck: [0.3, -0.2, 0.0] }, 'sine'],
+        // down by her side, dripping; her chin up at the camera
+        [318, { handR: [0.17, -0.85, 0.16], twistR: -0.25, wristR: [0, -0.6], poleR: [0.2, -1, -0.5], neck: [0.02, -0.1, 0.05], spine: [-0.03, -0.05, 0], rootRot: [0, -0.15, 0] }, 'inout'],
+        [360, { neck: [0.0, -0.14, 0.08] }, 'sine'],
+        [560, { neck: [0.02, -0.1, 0.04] }, 'sine'],
+      ],
+    },
     // "¿te gusta chichi?": a hand on her hip and the other pointing at the loser, her head tilted; on the line a
     // shrug with both palms up, then both hands on her hips, chin up
     win: [
