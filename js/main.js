@@ -28,7 +28,7 @@ import { TouchController, loadTouchPrefs, saveTouchPrefs } from './ui/touch.js';
 import { AIController } from './fight/ai.js';
 import { STYLES } from './fight/styles.js';
 import { Accessories } from './fx/accessories.js';
-import { Ragdolls } from './fight/ragdoll.js';
+import { Ragdolls, prepareRagdoll } from './fight/ragdoll.js';
 import { ContactShadows } from './fx/contact.js';
 import { Online } from './ui/online.js';
 import { Snap, saveMatch, loadMatch, packSnap, unpackSnap, RAGDOLL_WANTED } from './net/simstate.js';
@@ -1281,6 +1281,8 @@ class Game {
     // (DESAFÍOS: a single round, and in SUPERVIVENCIA the health carried over)
     this.match = new Match(this, chars, [id1, id2], { training: !!opts.training, det, ...(opts.chal ? { rounds: 1, hpStart: opts.hpStart || null } : {}) });
     this.hud.setRounds(this.match.opts.rounds);
+    // (how deep each body is, for the knockout's fall: measured now, not in the knockout's first frame)
+    for (const f of this.match.fighters) prepareRagdoll(f);
     // (a det fight's knocked-out fighter keeps the position the simulation gives him, the ragdoll is only drawn: driven
     // by the body, the position would follow the screen's frame rate and the play shown again would drift after a KO)
     this.camCtl.normalFrom = det ? this.match.viewN : null; this.ragdolls.drivePos = !det;
@@ -1448,6 +1450,7 @@ class Game {
   onlineFight(chars, id1, id2, opts) {
     const o = opts.online, sp = o.spec;
     this.match = new Match(o.make(), chars, [id1, id2], { det: true, rounds: sp.rounds, time: sp.time });
+    for (const f of this.match.fighters) prepareRagdoll(f);
     this.fightOpts = { id1, id2, ...opts };
     this.hud.setFighters(this.match.fighters);
     this.hud.setRounds(sp.rounds);
@@ -1465,6 +1468,7 @@ class Game {
   replayFight(chars, id1, id2, opts) {
     const r = opts.replay, sp = r.spec;
     const m = (this.match = new Match(this, chars, [id1, id2], { det: true, rounds: sp.rounds, time: sp.time }));
+    for (const f of m.fighters) prepareRagdoll(f);
     m.fighters.forEach((f, i) => { f.ctrl = this.online.replayCtrl(m, r, i); });
     this.fightOpts = { id1, id2, ...opts };
     this.camCtl.normalFrom = m.viewN;
@@ -1723,6 +1727,7 @@ class Game {
     chars.forEach(c => this.scene.add(c.group));
     const fac = quietFacade(this);
     const m = new Match(fac, chars, src.ids, { det: true, rounds: src.spec.rounds, time: src.spec.time });
+    for (const f of m.fighters) prepareRagdoll(f);
     m.later = (ms, fn) => setTimeout(() => { if (this.match === m && this.state === 'highlight') fn(); }, ms);
     try {
       if (src.snap) {
@@ -2093,7 +2098,28 @@ class Game {
         if (q.get('fixedstep')) this.acc = Math.max(this.acc, (+q.get('fixedstep')) / FPS);
         // capture mode: simulate without rendering until the requested frame
         const simonly = +(q.get('simonly') || 0);
-        const ro = q.get('readyon'), ra = +(q.get('readyat') || 0);
+        // (?kotest=<move>: as the fight starts, player 1 lands that move on player 2 left at 1 HP, nobody doing anything
+        // else, so that a knockout's fall is the same every time; readyat may list several frames, captured one after
+        // another (window.__capNext() moves on to the next): index.html?demo=1&p1=…&p2=…&kotest=roundhouse&readyon=ko&readyat=20,30,40)
+        const kt = q.get('kotest');
+        if (kt && m.phase === 'fight' && m.koTest !== 2) {
+          const [a, b] = m.fighters;
+          // (both put back to standing still first: the demo's own fight may have left them mid-move, in the air or
+          // crouching; and a blow that misses is tried again, logged with the distance it was thrown from)
+          if (!m.koTest) {
+            m.koTest = 1; m.koStart = m.pt;
+            const idle = { poll: () => ({ dx: 0, dy: 0, held: 0, pressed: 0 }) }, d = +(q.get('kodist') || 1);
+            a.ctrl = b.ctrl = idle;
+            for (const f of [a, b]) f.reset();
+            a.pos.set(-d / 2, 0, 0); b.pos.set(d / 2, 0, 0);
+            window.__capNext = () => { this.capIdx = (this.capIdx || 0) + 1; this.capFrozen = 0; this.readyIn = undefined; window.__ready = false; };
+          } else if (m.koTest === 1 && m.pt >= m.koStart + 20) {
+            m.koTest = 3; b.hp = 1; b.noGuard = true; a.startMove(kt);
+            console.log(`kotest: ${kt} from ${(b.pos.x - a.pos.x).toFixed(2)} m`);
+          } else if (m.koTest === 3 && a.state !== 'move') { console.log('kotest: missed, again'); m.koTest = 0; }
+        }
+        if (kt && m.koTest === 3 && m.fighters[1].ko) m.koTest = 2;
+        const ro = q.get('readyon'), ra = +(kt ? String(q.get('readyat') || 45).split(',')[this.capIdx || 0] : (q.get('readyat') || 0));
         const stopAt = () => (ro === 'ko' && (m.phase === 'ko' || m.phase === 'matchEnd') && m.pt >= (ra || 45))
           || (ro === 'fatal' && m.phase === 'fatal' && m.pt >= ra)
           || (ro === 'intro' && m.phase === 'intro' && m.pt >= (ra || 40))
@@ -2107,7 +2133,7 @@ class Game {
           || (ro === 'crack' && m.lastCrackFrame >= ra && m.frame - m.lastCrackFrame >= +(q.get('hitage') || 6));
         const koHit = stopAt();
         // impact captures freeze the simulation on the stop frame; the camera snaps and the particles age by `hitage` once
-        if ((ro === 'hit' || ro === 'tech' || ro === 'parry' || ro === 'wall' || ro === 'crack' || ro === 'fatal' || ro === 'fight' || (ro === 'win' && q.get('winnow'))) && koHit && !this.capFrozen) { this.capFrozen = 1; this.camCtl.snap = true; this.readyIn = 3; }
+        if ((ro === 'hit' || ro === 'tech' || ro === 'parry' || ro === 'wall' || ro === 'crack' || ro === 'fatal' || ro === 'fight' || (ro === 'win' && q.get('winnow')) || (ro === 'ko' && kt)) && koHit && !this.capFrozen) { this.capFrozen = 1; this.camCtl.snap = true; this.readyIn = 3; }
         const fastForward = simonly && m.phase !== 'showcase' && m.frame < simonly && !koHit;
         if (koHit && !window.__ready) { this.readyIn = (this.readyIn ?? 8) - 1; if (this.readyIn <= 0) window.__ready = true; }
         if (fastForward) { this.acc = 400 / FPS; maxSteps = 400; }

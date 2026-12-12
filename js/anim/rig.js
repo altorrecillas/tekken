@@ -496,6 +496,12 @@ export class Rig {
     // fingers
     const fist = p[POSE['fist' + s][0]];
     const pt = Math.min(1, Math.max(0, p[POSE['pt' + s][0]])), th = Math.min(1, Math.max(0, p[POSE['th' + s][0]]));
+    this.fingersTo(s, fist, pt, th);
+  }
+
+  // the fingers' curl: fist 0 open .. 1 closed, pt straightening the index, th taking the thumb out (the knocked-out
+  // body's hands loosen through it too, js/fight/ragdoll.js)
+  fingersTo(s, fist, pt = 0, th = 0) {
     for (const f of this.fingers[s]) {
       const bone = this.b[f.n];
       if (f.opp) {
