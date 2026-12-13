@@ -705,6 +705,7 @@ class Game {
     else if (act === 'bighead') { if (this.progress.d.bigHeadUnlocked) { this.progress.setBigHead(!this.progress.d.bigHead); this.refreshExtras(); this.setupShowcase(); } else this.online.toast('Se desbloquea al ganar el modo arcade.', 2600); }
     else if (act === 'online') this.online.open();
     else if (act === 'duo') this.online.openDuo();
+    else if (act === 'liga') this.online.openLiga();
     else if (act === 'continue') this.continueArcade();
     else if (act === 'difficulty') { this.difficulty = DIFF_KEYS[(DIFF_KEYS.indexOf(this.difficulty) + 1) % DIFF_KEYS.length]; lsSet('pdb_diff', this.difficulty); this.refreshDifficulty(); }
     else if (act === 'options') this.showOptions();

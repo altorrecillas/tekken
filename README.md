@@ -199,6 +199,38 @@ Es el sistema de los juegos de lucha grandes (GGPO: Street Fighter 6, Tekken 8�
 - Si los dos móviles no consiguen conectarse directamente en 5 segundos (dos móviles en una WiFi que esconde sus direcciones y no deja que una conexión salga y vuelva a entrar, una red móvil que no deja entrar nada, una WiFi de invitados o de hotel), el juego pasa solo por el **relé del servidor del juego** (`/rele/<id>`, en `servidor-multijugador`): funciona igual, con algo más de retraso (unos 70 ms de ida y vuelta). El medidor de conexión (tócalo) dice entonces **POR EL SERVIDOR**, y la sala, «por el servidor». Solo con código, no sin internet. El relé público de PeerJS que se usaba antes ya no responde (08/12/2026).
 - **Todavía no se ha probado con móviles de verdad.** Está probado con navegadores en el ordenador (Chromium hace de Android y WebKit de iPhone), con el servidor de códigos de prueba y también con el servidor real de PeerJS (16/10/2026). Antes de dar por buena una versión, echad una partida real con dos móviles: misma WiFi, código, QR sin datos, Android contra iPhone y un móvil que bloquea la pantalla a mitad de combate.
 
+### Clasificación y liga online (0.98)
+
+**VERSUS · CLASIFICACIÓN** (también desde los menús ONLINE y 2 JUGADORES). Es el mismo sistema que la liga de Woodpetanker's (`Webs/woodpeckers`), con su propio servidor.
+
+- **Apodo.** Entrar es opcional: CLASIFICACIÓN → PONTE UN APODO (de 2 a 16 caracteres, único, con filtro de insultos). El móvil crea un id y una clave al azar (`localStorage`, `pdb_liga`); el servidor guarda solo un SHA-256 de la clave. Sin apodo guardado no se envía nada. Con apodo, ese es tu nombre en los combates online. En MI PERFIL están también el código para llevarse el perfil a otro móvil y «Borrar mi perfil» (se borra todo; los rivales ven «Jugador retirado»).
+- **Qué puntúa.** Todo combate terminado de VERSUS ONLINE o de 2 JUGADORES entre dos jugadores con apodo. Al conectar, cada móvil manda al otro su apodo, puntos y división (en la sala salen junto al nombre) y el anfitrión pone el número de liga del combate. Al acabar, **los dos móviles mandan el resultado** (las rondas de cada uno) y solo cuenta si coinciden; si el del otro no llega en 40 s, no cuenta. Abandonar desde la pausa es perder por todas las rondas. Si se corta la conexión, no cuenta.
+- **Puntos (Elo).** Se empieza con 1000. K = 40 en los 10 primeros combates y 24 después, multiplicado por 1 + 0,5 × diferencia de rondas / rondas para ganar (un 2-0 mueve más que un 2-1); como mínimo ±1. Entre dos jugadores iguales, un 2-0 son +30 y −30.
+- **Divisiones.** Novato (menos de 900), Barrio, Callejero (1050), Campeón (1200) y Leyenda (1350), cada una con su escudo.
+- **Pantallas.** La tabla general y la del mes (los 50 primeros; tu fila marcada y, si no estás entre ellos, al final), la ficha de cada jugador (división, puesto, victorias, racha, mejor marca, últimos combates y rivales) y, en los resultados de un combate online, los puntos subiendo o bajando, el cambio de división, el puesto y lo que se lleva el rival.
+- Si el servidor no está o no contesta, el juego sigue igual: solo lo dicen estas pantallas.
+
+**Código:** `js/ui/liga.js` (el móvil y las pantallas), `js/ui/online.js` (el mensaje `prof` lleva la tarjeta de liga, `spec.lid` es el número del combate, `reportLiga` envía el resultado) y `tools/liga/` (el servidor: `worker.js`, un Cloudflare Worker, y `schema.sql`, su base de datos D1).
+
+**Publicar el servidor** (una vez, en la cuenta de Cloudflare del servidor de partidas):
+
+1. Panel de Cloudflare → *Storage & Databases* → **D1** → *Create* → nombre `punos-liga`. En la base, pestaña *Console*: pega el contenido de `tools/liga/schema.sql` y ejecútalo.
+2. *Workers & Pages* → *Create* → *Worker* → **nombre `punos-liga`** (escríbelo tú: si se queda el nombre que propone Cloudflare, la dirección será otra) → *Deploy*. Luego *Edit code*: pega `tools/liga/worker.js` entero y *Deploy*.
+3. En el worker, *Settings* → *Bindings* → *Add* → *D1 database*: nombre de la variable `DB`, base `punos-liga`.
+4. *Settings* → *Variables and Secrets*: `ORIGENES` (texto) con `https://tekken.torrecillas.cat,https://altorrecillas.github.io`, y `ADMIN_TOKEN` (*Secret*) con una contraseña larga (sirve para ocultar, renombrar o borrar apodos, y como sal secreta del límite de envíos).
+5. Comprueba que `https://punos-liga.servidor-multijugador.workers.dev/salud` contesta `{"ok":true,…}`. Esa es la dirección que usa el juego (`LIGA_URL` en `js/ui/liga.js`); si el worker queda en otra, cámbiala ahí.
+
+Con wrangler es lo mismo: `npx wrangler d1 create punos-liga` (pega el id en `tools/liga/wrangler.toml`), `npx wrangler d1 execute punos-liga --remote --file tools/liga/schema.sql`, `npx wrangler secret put ADMIN_TOKEN` y `npx wrangler deploy` dentro de `tools/liga/`. Para quitar un apodo ofensivo: `curl -X POST …/admin/ocultar -H "Authorization: Bearer <ADMIN_TOKEN>" -d '{"apodo":"…"}'` (también `mostrar`, `renombrar` con `{apodo, nuevo}` y `borrar`).
+
+**Pruebas** (en local, sin tocar Cloudflare; wrangler 4 pide Node 22):
+
+```
+WRANGLER=…/node_modules/wrangler/bin/wrangler.js WRANGLER_NODE=…/node22 node tools/liga/prueba_liga.mjs    # el servidor (63 comprobaciones)
+GAME_ROOT=… WRANGLER=… WRANGLER_NODE=… node prueba_juego.mjs <capturas>    # el juego: dos móviles, apodos, dos combates y la tabla (copiado junto a playwright, como netflow.mjs)
+```
+
+El juego admite `?liga=<dirección>` para usar otro servidor.
+
 ## Escenarios
 
 El escenario principal es **La Portería** (antes «El Porche»): en él están el título y la pantalla de selección de luchador, y es el que viene elegido la primera vez.

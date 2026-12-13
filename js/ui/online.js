@@ -20,6 +20,7 @@ import { PF, playLabel, playWorthShowing } from '../fight/stats.js';
 import { RAGDOLL_WANTED, Snap } from '../net/simstate.js';
 import { KeyboardController, GamepadController, MergedController, KEYMAPS } from '../fight/input.js';
 import { FPS } from '../fight/fighter.js';
+import { LigaUI, tarjeta, leerTarjeta, etiqueta, apodo, registrado, nuevaPartida, PARTIDA_RE, ligaReportar, pintarLiga } from './liga.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (v) => String(v).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -81,6 +82,11 @@ export class Online {
     this.name = cleanName(lsGet('pdb_name'), 'Jugador');
     this.publicRoom = lsGet('pdb_public') !== '0'; // a room with a code shows in the list of open games
     this.peerName = 'Rival';
+    // the online league (js/ui/liga.js): its screens, the rival's league card (null with no nickname) and what the
+    // league says of the last fight
+    this.liga = new LigaUI(this);
+    this.peerLiga = null; this.ligaState = null;
+    if (registrado()) this.name = cleanName(apodo(), 'Jugador');
     let cfg = {};
     try { cfg = JSON.parse(lsGet('pdb_netcfg') || '{}') || {}; } catch (e) { /* default */ }
     this.cfg = { rounds: [1, 2, 3].includes(cfg.rounds) ? cfg.rounds : 2, time: [30, 60, 99].includes(cfg.time) ? cfg.time : 60, delay: [1, 2, 3, 4].includes(cfg.delay) ? cfg.delay : 'auto' };
@@ -115,6 +121,10 @@ export class Online {
     this.meterEl?.addEventListener('pointerdown', (e) => { e.stopPropagation(); this.meterEl.classList.toggle('more'); });
   }
 
+  // what this phone tells the other about its player: the name and, with a nickname, its league card
+  prof() { return { t: 'prof', name: this.name, liga: tarjeta() }; }
+  // (a nickname saved or loaded in MI PERFIL: it is this phone's name online from then on)
+  named(a) { this.name = cleanName(a, 'Jugador'); if (this.net) this.net.send(this.prof()); }
   get local() { return this.net && this.net.local != null ? this.net.local : 0; }
   get isHost() { return !!this.net && this.net.role === 'host'; }
   get inFight() { return this.phase === 'fight' && !!this.session; }
@@ -169,6 +179,16 @@ export class Online {
     this.joinCode(code);
   }
   toHome() { if (this.home === 'duo') this.toDuo(); else this.toLobby(); }
+  // CLASIFICACIÓN: from the title (VERSUS) or from the online menus; `back` is where its VOLVER goes
+  openLiga(back = null) {
+    this.g.audio.init();
+    if (!history.state || !history.state.pdbOnline) history.pushState({ pdbOnline: 1 }, '');
+    this.phase = 'liga';
+    this.g.state = 'online';
+    this.g.showScreen('online');
+    this.g.hud.show(false);
+    this.liga.open(back || (() => { this.close(); this.g.toTitle(); this.g.showTitleMenu('vs'); }));
+  }
 
   // 2 JUGADORES: two people together, each with his phone. This phone's name; one creates the fight (a QR on its
   // screen) and the other reads it
@@ -180,20 +200,21 @@ export class Online {
     this.g.hud.show(false);
     const el = this.show(`<div class="ol-card ol-duo">
       <div class="ol-head"><h2>2 JUGADORES</h2><p>Cada uno con su móvil. Uno crea la partida y le sale un QR; el otro lo escanea y entra.</p></div>
-      <label class="ol-name"><span>TU NOMBRE</span><input data-k="name" maxlength="14" autocomplete="off" spellcheck="false" value="${esc(this.name)}"></label>
+      <label class="ol-name"><span>${registrado() ? 'TU APODO DE LA LIGA' : 'TU NOMBRE'}</span><input data-k="name" maxlength="14" autocomplete="off" spellcheck="false" value="${esc(this.name)}"${registrado() ? ' readonly' : ''}></label>
       <div class="ol-duobtns">
         <button class="ol-btn primary" data-a="host">CREAR PARTIDA<small>TE SALE UN QR</small></button>
         <button class="ol-btn" data-a="scan">UNIRSE<small>ESCANEA SU QR</small></button>
       </div>
-      <button class="ol-btn ghost" data-a="back">◀ VOLVER</button>
+      <div class="ol-row"><button class="ol-btn ghost" data-a="back">◀ VOLVER</button><button class="ol-btn ghost" data-a="liga">CLASIFICACIÓN</button></div>
       <div class="ol-ver">v${esc(VERSION_SHOWN)}</div></div>`);
     const input = $('[data-k=name]', el);
-    const saveName = () => { this.name = cleanName(input.value, 'Jugador'); lsSet('pdb_name', this.name); };
+    const saveName = () => { if (registrado()) return; this.name = cleanName(input.value, 'Jugador'); lsSet('pdb_name', this.name); };
     input.addEventListener('change', saveName);
     input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') input.blur(); });
     this.bind(el, {
       host: () => { saveName(); this.host('link'); },
       scan: () => { saveName(); this.joinQR(); },
+      liga: () => { saveName(); this.openLiga(() => this.toDuo()); },
       back: () => { this.close(); this.g.toTitle(); this.g.showTitleMenu('vs'); },
     });
   }
@@ -211,19 +232,20 @@ export class Online {
       <div class="ol-head"><h2>VERSUS ONLINE</h2><p>Cada uno desde su casa, por internet. Uno crea la partida y el otro se une: le sale en PARTIDAS ABIERTAS o escribe el código.</p></div>
       <div class="ol-cols">
         <div class="ol-col">
-          <label class="ol-name"><span>TU NOMBRE</span><input data-k="name" maxlength="14" autocomplete="off" spellcheck="false" value="${esc(this.name)}"></label>
+          <label class="ol-name"><span>${registrado() ? 'TU APODO DE LA LIGA' : 'TU NOMBRE'}</span><input data-k="name" maxlength="14" autocomplete="off" spellcheck="false" value="${esc(this.name)}"${registrado() ? ' readonly' : ''}></label>
           <div class="ol-sub">PARTIDAS ABIERTAS</div>
           <div class="ol-found" data-k="list"></div>
         </div>
         <div class="ol-col ol-acts">
           <button class="ol-btn primary" data-a="host">CREAR PARTIDA</button>
           <button class="ol-btn" data-a="join">UNIRSE CON CÓDIGO</button>
+          <button class="ol-btn" data-a="liga">CLASIFICACIÓN<small>${registrado() ? 'TUS PUNTOS Y LA TABLA' : 'PONTE UN APODO Y PUNTÚA'}</small></button>
           <button class="ol-btn ghost" data-a="back">◀ VOLVER</button>
         </div>
       </div>
       <div class="ol-ver">v${esc(VERSION_SHOWN)}</div></div>`);
     const input = $('[data-k=name]', el);
-    const saveName = () => { this.name = cleanName(input.value, 'Jugador'); lsSet('pdb_name', this.name); };
+    const saveName = () => { if (registrado()) return; this.name = cleanName(input.value, 'Jugador'); lsSet('pdb_name', this.name); };
     input.addEventListener('change', saveName);
     input.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') input.blur(); });
     // both lists in one: the games on this WiFi first (marked), the host's name from the internet's list
@@ -256,6 +278,7 @@ export class Online {
       host: () => { saveName(); stop(); this.host('code'); },
       join: () => { saveName(); stop(); this.joinCode(''); },
       found: (b) => { saveName(); stop(); this.joinCode(b.dataset.code); },
+      liga: () => { saveName(); stop(); this.openLiga(() => this.toLobby()); },
       back: () => { stop(); this.close(); this.g.toTitle(); this.g.showTitleMenu('vs'); },
     });
     inetFinder = new OnlineFinder((l) => { inet = l; if (el.isConnected) paint(); }, () => el.isConnected);
@@ -270,7 +293,7 @@ export class Online {
 
   // Escape on the online screens: one step back where that is harmless
   escape() {
-    if (this.phase === 'lobby' || this.phase === 'duo') { this.close(); this.g.toTitle(); this.g.showTitleMenu('vs'); } else if (this.phase === 'join') { this.close(); this.toHome(); }
+    if (this.phase === 'lobby' || this.phase === 'duo' || this.phase === 'liga') { this.close(); this.g.toTitle(); this.g.showTitleMenu('vs'); } else if (this.phase === 'join') { this.close(); this.toHome(); }
   }
 
   // a new connection, wired to this module (whatever arrives for an older one is ignored)
@@ -287,7 +310,11 @@ export class Online {
     net.onfast = live((buf) => { if (this.session) this.session.receive(buf); });
     const on = (t, fn) => net.on(t, live(fn));
     on('bye', () => this.onBye());
-    on('prof', (m) => { this.peerName = cleanName(m.name); this.refreshRoom(); this.g.onlineNames?.(); });
+    on('prof', (m) => {
+      this.peerLiga = leerTarjeta(m.liga);
+      this.peerName = cleanName(this.peerLiga ? this.peerLiga.apodo : m.name);
+      this.refreshRoom(); this.refreshWait(); this.g.onlineNames?.();
+    });
     on('cfg', (m) => { if (!this.isHost) { this.cfg = this.checkCfg(m); this.refreshWait(); } });
     on('lobby', (m) => {
       if (this.isHost) return;
@@ -321,7 +348,7 @@ export class Online {
     this.linkRoom = link;
     this.score = [0, 0];
     this.phase = 'room';
-    this.peerName = 'Rival';
+    this.peerName = 'Rival'; this.peerLiga = null;
     this.wake(true);
     this.roomScreen();
     if (mode === 'qr') { this.roomQR(net); return; }
@@ -406,9 +433,9 @@ export class Online {
       : 'Partida privada: no sale en la lista de internet. En el otro: <b>VERSUS ONLINE · UNIRSE CON CÓDIGO</b> y que escriba este (en tu WiFi le sale sola).');
     const rtt = guest ? Math.round(net.rttLow || 0) : 0;
     setHTML($('[data-k=slots]', el), `
-      <div class="ol-slot p1 in"><i>1P</i><b>${esc(this.name)}</b><span>TÚ · ANFITRIÓN</span></div>
+      <div class="ol-slot p1 in"><i>1P</i><b>${esc(this.name)}</b><span>TÚ · ANFITRIÓN${this.ligaTag(tarjeta())}</span></div>
       <div class="ol-vs">VS</div>
-      <div class="ol-slot p2 ${guest ? 'in' : ''}"><i>2P</i><b>${guest ? esc(this.peerName) : 'ESPERANDO<span class="ol-dots"></span>'}</b><span>${guest ? `<em class="ol-ping ${rtt > 120 ? 'bad' : rtt > 60 ? 'meh' : 'good'}">${rtt} ms</em>${this.net && this.net.relayed ? ' · por el servidor' : ''}` : qr || link ? 'que escanee el QR' : 'que se una con el código'}</span></div>`);
+      <div class="ol-slot p2 ${guest ? 'in' : ''}"><i>2P</i><b>${guest ? esc(this.peerName) : 'ESPERANDO<span class="ol-dots"></span>'}</b><span>${guest ? `${this.ligaTag(this.peerLiga, false)}<em class="ol-ping ${rtt > 120 ? 'bad' : rtt > 60 ? 'meh' : 'good'}">${rtt} ms</em>${this.net && this.net.relayed ? ' · por el servidor' : ''}` : qr || link ? 'que escanee el QR' : 'que se una con el código'}</span></div>`);
     const seg = (k, opts) => `<div class="ol-seg"><span>${{ rounds: 'RONDAS PARA GANAR', time: 'TIEMPO', delay: 'RETARDO (FOTOGRAMAS)' }[k]}</span><div>${opts.map(([v, l]) => `<button data-a="rule" data-k="${k}" data-v="${v}" class="${String(this.cfg[k]) === String(v) ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
     const vis = qr || link ? '' : `<div class="ol-seg"><span>VISIBLE PARA</span><div>${[['1', 'TODOS'], ['0', 'SOLO CON CÓDIGO']].map(([v, l]) => `<button data-a="vis" data-v="${v}" class="${(this.publicRoom ? '1' : '0') === v ? 'on' : ''}">${l}</button>`).join('')}</div></div>`;
     setHTML($('[data-k=rules]', el), vis + seg('rounds', ROUNDS) + seg('time', TIMES) + seg('delay', DELAYS) +
@@ -416,6 +443,8 @@ export class Online {
     const go = $('[data-a=go]', el);
     go.disabled = !guest;
   }
+  // a player's division and points beside his name in the room (nothing with no nickname)
+  ligaTag(t, before = true) { return t ? `${before ? ' · ' : ''}<u class="lg-tag">${etiqueta(t)}</u>${before ? '' : ' · '}` : ''; }
   checkCfg(m) {
     return { rounds: [1, 2, 3].includes(m.rounds) ? m.rounds : 2, time: [30, 60, 99].includes(m.time) ? m.time : 60, delay: [1, 2, 3, 4].includes(m.delay) ? m.delay : 'auto' };
   }
@@ -558,8 +587,8 @@ export class Online {
     this.wake(true);
     this.score = [0, 0];
     const host = this.net.host;
-    this.peerName = cleanName(host && host.prefs && host.prefs.name, 'Anfitrión');
-    this.net.send({ t: 'prof', name: this.name });
+    this.peerName = cleanName(host && host.prefs && host.prefs.name, 'Anfitrión'); this.peerLiga = null;
+    this.net.send(this.prof());
     this.toast('¡Conectado!');
     this.g.audio.play('uiok');
     this.waitScreen();
@@ -583,9 +612,9 @@ export class Online {
     if (!el) return;
     const rtt = Math.round(this.net ? this.net.rttLow : 0);
     setHTML($('[data-k=slots]', el), `
-      <div class="ol-slot p1 in"><i>1P</i><b>${esc(this.peerName)}</b><span>ANFITRIÓN</span></div>
+      <div class="ol-slot p1 in"><i>1P</i><b>${esc(this.peerName)}</b><span>ANFITRIÓN${this.ligaTag(this.peerLiga)}</span></div>
       <div class="ol-vs">VS</div>
-      <div class="ol-slot p2 in"><i>2P</i><b>${esc(this.name)}</b><span>TÚ · <em class="ol-ping ${rtt > 120 ? 'bad' : rtt > 60 ? 'meh' : 'good'}">${rtt} ms</em>${this.net && this.net.relayed ? ' · por el servidor' : ''}</span></div>`);
+      <div class="ol-slot p2 in"><i>2P</i><b>${esc(this.name)}</b><span>TÚ${this.ligaTag(tarjeta())} · <em class="ol-ping ${rtt > 120 ? 'bad' : rtt > 60 ? 'meh' : 'good'}">${rtt} ms</em>${this.net && this.net.relayed ? ' · por el servidor' : ''}</span></div>`);
     const c = this.cfg;
     setHTML($('[data-k=rules]', el), `<span>RONDAS PARA GANAR <b>${c.rounds}</b></span><span>TIEMPO <b>${c.time} s</b></span><span>RETARDO <b>${c.delay === 'auto' ? 'AUTO' : c.delay}</b></span>`);
     setHTML($('[data-k=msg]', el), `<i class="ol-spin"></i>Esperando a que <b>${esc(this.peerName)}</b> empiece…${this.h2hLine() ? `<br><small>${this.h2hLine()}</small>` : ''}`);
@@ -597,7 +626,7 @@ export class Online {
     const g = this.net.guests[0];
     this.peerName = cleanName(g && g.prefs && g.prefs.name);
     this.toast(`¡${esc(this.peerName)} se ha unido!`);
-    this.net.send({ t: 'prof', name: this.name });
+    this.net.send(this.prof());
     this.net.send({ t: 'cfg', ...this.cfg });
     this.roomMsg = '';
     if (this.scanner) { this.scanner.stop(); this.scanner = null; }
@@ -636,13 +665,13 @@ export class Online {
     const net = this.net;
     if (!net) return;
     if (net.role === 'host') {
-      net.send({ t: 'prof', name: this.name });
+      net.send(this.prof());
       net.send({ t: 'cfg', ...this.cfg });
       if (this.phase === 'select') { net.send({ t: 'lobby', to: 'select' }); this.g.onlineResend?.(); }
       if (this.phase === 'loading' && this.spec) net.send(this.spec);
       if (this.paused) net.send({ t: 'pause', on: true });
     } else {
-      net.send({ t: 'prof', name: this.name });
+      net.send(this.prof());
       if (this.phase === 'select') this.g.onlineResend?.();
       if (this.phase === 'loading' && this.spec && this.loadedMid === this.spec.mid) net.send({ t: 'ready', mid: this.spec.mid });
     }
@@ -708,11 +737,13 @@ export class Online {
     this.phase = 'room';
     this.g.backToTitle(() => { if (this.net === net) this.roomScreen(); });
   }
+  // host: the fight's number in the league, when both players have a nickname ('' otherwise: it does not count)
+  newLid() { return tarjeta() && this.peerLiga ? nuevaPartida() : ''; }
   // host: both have picked
   bothPicked(p1, p2, stage, costumes = [0, 0]) {
     if (!this.isHost || this.phase !== 'select') return;
     const delay = this.cfg.delay === 'auto' ? autoDelay(this.net.rttLow) : this.cfg.delay;
-    const spec = { t: 'go', mid: Math.floor(Math.random() * 1e9), p1, p2, stage, rounds: this.cfg.rounds, time: this.cfg.time, delay, c1: costumes[0] | 0, c2: costumes[1] | 0 };
+    const spec = { t: 'go', mid: Math.floor(Math.random() * 1e9), p1, p2, stage, rounds: this.cfg.rounds, time: this.cfg.time, delay, c1: costumes[0] | 0, c2: costumes[1] | 0, lid: this.newLid() };
     this.net.send(spec);
     this.load(spec);
   }
@@ -721,7 +752,7 @@ export class Online {
   load(m) {
     const ids = this.g.roster || [];
     const spec = { t: 'go', mid: m.mid | 0, p1: String(m.p1), p2: String(m.p2), stage: String(m.stage), rounds: [1, 2, 3].includes(m.rounds) ? m.rounds : 2,
-      time: [30, 60, 99].includes(m.time) ? m.time : 60, delay: Math.max(0, Math.min(6, m.delay | 0)), c1: Math.max(0, Math.min(2, m.c1 | 0)), c2: Math.max(0, Math.min(2, m.c2 | 0)) };
+      time: [30, 60, 99].includes(m.time) ? m.time : 60, delay: Math.max(0, Math.min(6, m.delay | 0)), c1: Math.max(0, Math.min(2, m.c1 | 0)), c2: Math.max(0, Math.min(2, m.c2 | 0)), lid: typeof m.lid === 'string' && PARTIDA_RE.test(m.lid) ? m.lid : '' };
     if (!ids.includes(spec.p1) || !ids.includes(spec.p2)) { this.toast('El otro móvil ha elegido un luchador que este no tiene. Recargad la página.'); return; }
     if (this.spec && this.spec.mid === spec.mid && this.phase === 'loading') return; // (sent again after a cut)
     this.spec = spec;
@@ -980,6 +1011,7 @@ export class Online {
     if (winner === 0 || winner === 1) { this.score[winner]++; this.recordH2H(winner === this.local); }
     if (forced === null && m) this.g.progress?.noteMatch(m, this.local, 'online', this.g.stageKey);
     this.lastWinner = winner; this.lastWhy = why;
+    this.reportLiga(winner, forced !== null);
     // the whole fight as both players' inputs, for VER REPETICIÓN (not after a fight given up half way)
     const s = this.session;
     if (s && forced === null) { s.logConfirmed(); this.replay = { spec: { ...this.spec }, log: s.log.slice(0, s.logN * 2), frames: s.logN, names: this.names() }; } else this.replay = null;
@@ -990,6 +1022,32 @@ export class Online {
     if (forced !== null) { this.g.state = 'netresults'; this.showResults(); return; }
     this.g.state = 'netresults';
     setTimeout(() => { if (this.phase === 'results') this.showResults(); }, 400);
+  }
+  // The league: both phones send the fight's result (the rounds each won; a fight given up, lost by all of them) and
+  // it counts when the server has the same from both. Nothing is sent without a nickname on both phones.
+  reportLiga(winner, forced) {
+    const spec = this.spec, m = this.match, mine = tarjeta(), riv = this.peerLiga, me = this.local;
+    this.ligaState = null;
+    if (winner !== 0 && winner !== 1) return;
+    if (!mine) { this.setLiga('sinapodo'); return; }
+    if (!riv || !spec || !spec.lid) { this.setLiga('rivalsin'); return; }
+    const need = spec.rounds, won = winner === me, lost = (i) => (forced || !m ? 0 : Math.min(m.wins[i] | 0, need - 1));
+    const mid = spec.mid, name = this.peerName;
+    ligaReportar({ partida: spec.lid, rival: riv.id, yo: won ? need : lost(me), el: won ? lost(1 - me) : need, objetivo: need }, (estado, r) => {
+      if (this.phase === 'off' || !this.spec || this.spec.mid !== mid) { if (estado !== 'confirmada') return; }
+      else this.setLiga(estado, r, name);
+      if (estado === 'confirmada') { this.g.audio.play(r.delta >= 0 ? 'uiok' : 'ui'); if (this.net) this.net.send(this.prof()); }
+    });
+  }
+  setLiga(estado, r = null, name = this.peerName) {
+    this.ligaState = { estado, r, name, shown: false };
+    this.paintLiga();
+  }
+  paintLiga() {
+    const st = this.ligaState, box = $('#overlay .ol-results [data-k=liga]');
+    if (!st || !box) return;
+    pintarLiga(box, st.estado, st.r, st.name, !st.shown);
+    if (st.estado === 'confirmada') st.shown = true;
   }
   // the session ends; the match (if any) keeps playing its win screen without inputs
   endSession() {
@@ -1012,12 +1070,14 @@ export class Online {
       <p class="ol-why">${this.lastWhy ? esc(this.lastWhy) : w === me ? '¡Victoria!' : wf ? 'Derrota' : ''}</p>
       <div class="ol-score">${card(0)}<div class="ol-big"><em>${this.score[0]}</em><span>–</span><em>${this.score[1]}</em><small>VICTORIAS</small></div>${card(1)}</div>
       <p class="ol-h2h">${this.h2hLine()}</p>
+      <div class="lg-result" data-k="liga"></div>
       ${m && m.stats ? `<div class="rs-grid ol-stats">${g.statsTableHTML(m)}</div>${g.playLineHTML(m)}` : ''}
       <p class="ol-state" data-k="state"></p>
       <div class="actions"><button data-a="rematch" class="primary">REVANCHA</button><button data-a="select">CAMBIAR LUCHADOR</button>${this.replay && m && playWorthShowing(m.best) ? '<button data-a="hl">▶ JUGADA</button>' : ''}${this.replay ? '<button data-a="replay">▶ REPETICIÓN</button>' : ''}<button data-a="quit">SALIR</button></div></div>`;
     panel.onclick = null;
     panel.querySelectorAll('[data-a]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); g.audio.play('uiok'); this.choose(b.dataset.a); }));
     this.paintChoices();
+    this.paintLiga();
   }
   paintChoices() {
     const el = $('#overlay .ol-results [data-k=state]');
@@ -1058,7 +1118,7 @@ export class Online {
   }
   bothPickedAgain(s) {
     const delay = this.cfg.delay === 'auto' ? autoDelay(this.net.rttLow) : this.cfg.delay;
-    const spec = { ...s, mid: Math.floor(Math.random() * 1e9), delay };
+    const spec = { ...s, mid: Math.floor(Math.random() * 1e9), delay, lid: this.newLid() };
     this.net.send(spec);
     this.load(spec);
   }

@@ -1,0 +1,16 @@
+# Puños de Barrio · clasificación y liga online (Cloudflare Worker + D1). Ver la cabecera de worker.js.
+name = "punos-liga"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "punos-liga"
+# El id lo da «npx wrangler d1 create punos-liga» (o el panel: D1 → la base → Database ID). Pégalo aquí.
+database_id = "PON-AQUI-EL-ID"
+
+[vars]
+ORIGENES = "https://tekken.torrecillas.cat,https://altorrecillas.github.io"
+# (en las pruebas locales, .dev.vars añade http://localhost:* y http://127.0.0.1:*)
+
+# ADMIN_TOKEN es un secreto: npx wrangler secret put ADMIN_TOKEN (no va en este archivo).
