@@ -214,7 +214,7 @@ Es el sistema de los juegos de lucha grandes (GGPO: Street Fighter 6, Tekken 8�
 
 **Publicar el servidor** (una vez, en la cuenta de Cloudflare del servidor de partidas):
 
-1. Panel de Cloudflare → *Storage & Databases* → **D1** → *Create* → nombre `punos-liga`. En la base, pestaña *Console*: pega el contenido de `tools/liga/schema.sql` y ejecútalo.
+1. Panel de Cloudflare → *Storage & Databases* → **D1** → *Create* → nombre `punos-liga`. En la base, pestaña *Console*: pega el contenido de `tools/liga/schema_consola.sql` y ejecútalo (es `schema.sql` sin comentarios y con una orden por línea: con los comentarios, la consola contesta «No SQL statements detected»).
 2. *Workers & Pages* → *Create* → *Worker* → **nombre `punos-liga`** (escríbelo tú: si se queda el nombre que propone Cloudflare, la dirección será otra) → *Deploy*. Luego *Edit code*: pega `tools/liga/worker.js` entero y *Deploy*.
 3. En el worker, *Settings* → *Bindings* → *Add* → *D1 database*: nombre de la variable `DB`, base `punos-liga`.
 4. *Settings* → *Variables and Secrets*: `ORIGENES` (texto) con `https://tekken.torrecillas.cat,https://altorrecillas.github.io`, y `ADMIN_TOKEN` (*Secret*) con una contraseña larga (sirve para ocultar, renombrar o borrar apodos, y como sal secreta del límite de envíos).
