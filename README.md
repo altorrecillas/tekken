@@ -191,7 +191,7 @@ Es el sistema de los juegos de lucha grandes (GGPO: Street Fighter 6, Tekken 8�
 - La simulación es **determinista**: no depende del azar, ni de la cámara de cada móvil, ni de cuántos fotogramas por segundo dibuje. Por eso la repetición del combate sale exacta.
 - Los efectos (chispas, sonidos, rótulos) de un fotograma que se vuelve a jugar no se repiten.
 
-**Versión:** los dos móviles tienen que tener la misma versión del juego. Si no, el que se une recibe un aviso para recargar la página. La versión de red (`js/net/config.js`) es la del juego (`js/version.js`) más una huella de los movimientos de todos los luchadores. **Con cada cambio, sube la versión en `js/version.js`.**
+**Versión:** los dos móviles tienen que tener la misma versión del juego. Si no, el que se une recibe un aviso para recargar la página. La versión de red (`js/net/config.js`) es la del juego (`js/version.js`) más una huella de los movimientos de todos los luchadores. **Con cada cambio, sube la versión en `js/version.js`.** La huella no puede depender del navegador: un Android y un iPhone con la misma 0.98 se rechazaban («El otro móvil tiene la versión 0.98 y este la 0.98») porque los agarres de la guitarra de Olsi salen de senos y cosenos, y Chrome y Safari no dan el mismo último decimal. Desde la 0.99 esas tablas se redondean a una décima de milímetro donde se calculan (`gtrGrips` y `padGrips`) y la huella toma los números redondeados a una millonésima. `tools/fptest.mjs` calcula la versión de red en los dos motores y lista cualquier valor de los movimientos que no sea idéntico: pásalo al añadir una tabla calculada.
 
 **Límites**
 

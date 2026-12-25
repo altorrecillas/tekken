@@ -13,14 +13,18 @@ export const APP_ID = 'punos-de-barrio';
 // Both phones simulate the whole fight, so they must run exactly the same game: a phone with another version is
 // turned away with a message instead of playing a fight that slowly turns into another one. The version is the
 // game's (js/version.js, raised with every change) and a fingerprint of every fighter's moves and stats, so that a
-// phone with an older copy cached is caught even if the version was not raised.
+// phone with an older copy cached is caught even if the version was not raised. The numbers go into it rounded to a
+// millionth: a table worked out with sines and cosines differs in its last digit between Chrome and Safari, and an
+// Android and an iPhone with the same game told each other they had different versions (0.98, Olsi's guitar grips;
+// those are rounded at the source now, tools/fptest.mjs checks both engines).
 const NET_RELEASE = GAME_VERSION;
 function fingerprint(s) {
   let h = 0x811c9dc5;
   for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 0x01000193);
   return (h >>> 0).toString(36).slice(0, 5);
 }
-export const VERSION = `${NET_RELEASE}-${fingerprint(JSON.stringify(STYLES, (k, v) => (typeof v === 'function' ? String(v) : v)))}`;
+const printed = (k, v) => (typeof v === 'function' ? String(v) : typeof v === 'number' && !Number.isInteger(v) ? Math.round(v * 1e6) / 1e6 : v);
+export const VERSION = `${NET_RELEASE}-${fingerprint(JSON.stringify(STYLES, printed))}`;
 // the version as people read it (the fingerprint is for the phones)
 export const VERSION_SHOWN = NET_RELEASE;
 // a QR code's text starts with this (and the format number): another game's QR is turned down (no '|' in it)

@@ -101,14 +101,17 @@ export function padHands(t) {
 }
 
 // the grips for the simulation (styles.js fatal.grip): his own axes (the move's frame less his step), every 2 frames
-// from when both hands are on it to the throw, eased on and off
+// from when both hands are on it to the throw, eased on and off. Rounded (r4, a tenth of a millimetre): they come out
+// of sines and cosines, whose last digit is not the same on every browser, and both phones of an online fight must
+// hold the very same numbers (js/net/config.js compares them).
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
 export function padGrips() {
   const G = { L: [], R: [] };
   const a = PADP.held - 4, b = PADP.release + 2;
   for (let t = a; t <= b; t += 2) {
     const H = padHands(Math.min(t, PADP.release)), w = t <= PADP.held ? (t - a) / 4 : t >= PADP.release ? 1 - (t - PADP.release) / 2 : 1;
     const st = padStep(t);
-    for (const s of ['L', 'R']) G[s].push([t, H[s][0], H[s][1], H[s][2] - st, Math.max(0, Math.min(1, w))]);
+    for (const s of ['L', 'R']) G[s].push([t, r4(H[s][0]), r4(H[s][1]), r4(H[s][2] - st), r4(Math.max(0, Math.min(1, w)))]);
   }
   return G;
 }

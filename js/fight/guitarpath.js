@@ -231,7 +231,10 @@ export function gtrHandTargets(t, S = gtrState(t)) {
   }
   return out;
 }
-// the grips for the simulation (styles.js fatal.grip): her own axes (the move's frame less her lunge), every 2 frames
+// the grips for the simulation (styles.js fatal.grip): her own axes (the move's frame less her lunge), every 2 frames.
+// Rounded (r4, a tenth of a millimetre): they come out of sines and cosines, whose last digit is not the same on
+// every browser, and both phones of an online fight must hold the very same numbers (js/net/config.js compares them).
+const r4 = (x) => Math.round(x * 1e4) / 1e4;
 export function gtrGrips() {
   const G = { L: [], R: [] };
   for (let t = GP.out - 2; t <= 342; t += 2) {
@@ -240,7 +243,7 @@ export function gtrGrips() {
       // (a free hand: where its next or last hold is, weight 0, so that the weight's ramp has the right place to go)
       const h = H[s], tt = h.tt, S = gtrState(tt);
       const p = gtrWrist(tt, s, h, S);
-      G[s].push([t, p[0], p[1], p[2] - st, h.w]);
+      G[s].push([t, r4(p[0]), r4(p[1]), r4(p[2] - st), r4(h.w)]);
     }
   }
   return G;
